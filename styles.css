@@ -1,0 +1,56 @@
+:root { --bg:#0b0a0a; --panel:#161313; --line:#322a22; --gold:#d4af37; --red:#8b1e2d; --hot:#d2283f; --text:#f2ede4; --dim:#a79d8f; }
+* { box-sizing: border-box; }
+html { color-scheme: dark; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding-bottom:calc(170px + env(safe-area-inset-bottom)); }
+header, main { max-width:1100px; margin:0 auto; padding:12px; }
+header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+h1 { margin:0; font:700 1.5rem Georgia,serif; letter-spacing:.12em; color:var(--gold); }
+h1 span { color:var(--text); font-weight:400; }
+h2 { margin:0 0 10px; font-size:.8rem; letter-spacing:.16em; text-transform:uppercase; color:var(--gold); }
+section { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+.row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:8px 0; }
+button, select, input:not([type=range]):not([type=checkbox]):not([type=file]), .file { font:inherit; color:var(--text); background:#221d1b; border:1px solid var(--line); border-radius:8px; min-height:44px; padding:8px 12px; }
+button, .file { cursor:pointer; }
+button:disabled { opacity:.4; cursor:default; }
+button.gold { background:var(--gold); color:#14100a; border-color:var(--gold); font-weight:700; }
+button.danger { border-color:var(--red); }
+button[aria-pressed=true] { background:var(--gold); color:#14100a; }
+:focus-visible, .file:focus-within { outline:3px solid var(--gold); outline-offset:2px; }
+.file { position:relative; display:inline-flex; align-items:center; }
+.file input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; }
+input[type=number] { width:5.5em; }
+input[type=range] { accent-color:var(--gold); min-height:32px; }
+input[type=checkbox] { width:22px; height:22px; accent-color:var(--gold); }
+label { display:inline-flex; gap:8px; align-items:center; color:var(--dim); max-width:100%; }
+select { max-width:220px; }
+meter { width:100%; height:16px; }
+#status { border-left:4px solid var(--gold); padding:8px 12px; margin:0 0 12px; background:var(--panel); }
+#status.error { border-color:var(--hot); }
+.wave { width:100%; height:56px; display:block; background:#0f0d0d; border-radius:8px; touch-action:manipulation; cursor:pointer; }
+.track { border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:10px; }
+.track.armed { border-color:var(--hot); box-shadow:0 0 0 1px var(--hot); }
+.track .tname { width:11em; }
+details summary { cursor:pointer; padding:10px 0; color:var(--gold); }
+.fx { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:8px 18px; }
+.fx label { justify-content:space-between; }
+.transport { position:fixed; left:0; right:0; bottom:0; background:#100d0d; border-top:2px solid var(--gold); padding:8px 12px calc(8px + env(safe-area-inset-bottom)); display:grid; gap:4px; justify-items:center; z-index:5; }
+.transport output { font:700 1.3rem ui-monospace,Menlo,monospace; }
+.transport #seek { width:100%; max-width:900px; }
+.buttons { display:flex; gap:8px; width:100%; max-width:520px; }
+.buttons button { flex:1; min-height:52px; font-weight:700; white-space:nowrap; }
+.rec { background:var(--red); border-color:var(--hot); }
+body.recording .rec { background:var(--hot); }
+.take span { min-width:11em; color:var(--dim); }
+[hidden] { display:none !important; }
+nav button { flex:1; }
+h3 { font-size:.9rem; margin:16px 0 6px; }
+h3 small { color:var(--dim); font-weight:400; }
+.grid { overflow-x:auto; padding-bottom:6px; }
+.gridrow { display:flex; gap:3px; margin-bottom:3px; width:max-content; }
+.lane { position:sticky; left:0; z-index:1; background:var(--panel); width:92px; flex:none; display:flex; align-items:center; justify-content:space-between; font-size:.8rem; padding-right:4px; }
+button.cell { width:36px; min-height:36px; padding:0; flex:none; border-radius:5px; }
+button.cell.beatstart { background:#362d27; }
+button.cell.on, button.cell[aria-pressed=true] { background:var(--gold); border-color:var(--gold); color:#14100a; }
+.file.mini { min-height:32px; padding:2px 8px; }
+.wide, .wide input { width:100%; }
+.wide { flex-wrap:wrap; }

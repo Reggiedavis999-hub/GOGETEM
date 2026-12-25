@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0a0a">
+  <title>GOGETEM Booth</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>GOGETEM <span>Booth</span></h1>
+    <label class="name">Song name <input id="projName" value="Untitled" autocomplete="off"></label>
+  </header>
+
+  <main>
+    <nav class="row" aria-label="Screens">
+      <button id="tabBeat" aria-pressed="false">1. Make beat</button>
+      <button id="tabStudio" aria-pressed="true">2. Record &amp; mix</button>
+    </nav>
+    <p id="status" role="status" aria-live="polite">Make a beat or load one, then tap <b>Connect mic</b>. Wear headphones.</p>
+
+    <div id="beatView" hidden>
+      <section aria-labelledby="h-bm">
+        <h2 id="h-bm">Beat maker</h2>
+        <div class="row">
+          <label>BPM <input type="number" id="bpm" min="60" max="220" inputmode="numeric"></label>
+          <label>Key <select id="bkey"></select></label>
+          <label>Scale <select id="bscale"><option value="minor">Minor</option><option value="major">Major</option><option value="harmonic">Harmonic minor</option></select></label>
+          <label>Swing <input type="range" id="swing" min="0" max="0.7" step="0.05"></label>
+        </div>
+        <div class="row">
+          <button data-pattern="A">A</button><button data-pattern="B">B</button><button data-pattern="C">C</button><button data-pattern="D">D</button>
+          <label>Bars <select id="bars"><option value="1">1</option><option value="2">2</option><option value="4">4</option></select></label>
+          <button id="copyPattern">Copy to next</button>
+          <button id="clearPattern" class="danger">Clear</button>
+        </div>
+        <h3>Drums <small>tap again on snare or hi-hat for rolls; ＋ loads your own sound</small></h3>
+        <div class="grid" id="drumGrid"></div>
+        <h3>808</h3>
+        <div class="grid" id="bassGrid"></div>
+        <h3>Melody</h3>
+        <div class="row">
+          <label>Sound <select id="sound"></select></label>
+          <label>Octave <select id="octave"><option value="-1">Low</option><option value="0">Middle</option><option value="1">High</option></select></label>
+        </div>
+        <div class="grid" id="keyGrid"></div>
+        <details><summary>Beat mixer</summary><div class="fx" id="levels"></div></details>
+        <div class="row">
+          <label class="wide">Song order (one letter per section) <input id="order" autocapitalize="characters" autocomplete="off"></label>
+        </div>
+        <div class="row">
+          <button id="loopBtn">▶ Loop pattern</button>
+          <button id="useBeat" class="gold">Record over this beat</button>
+          <button id="exportBeat">Export beat (WAV)</button>
+        </div>
+      </section>
+    </div>
+
+    <div id="studioView">
+
+    <section aria-labelledby="h-in">
+      <h2 id="h-in">Input</h2>
+      <div class="row">
+        <button id="connect" class="gold">Connect mic</button>
+        <label>Device <select id="device"><option value="">Default</option></select></label>
+        <label>Channel
+          <select id="channel">
+            <option value="left">Input 1 (left)</option>
+            <option value="right">Input 2 (right)</option>
+            <option value="mix">Both mixed</option>
+          </select>
+        </label>
+      </div>
+      <meter id="meter" min="0" max="1" low="0.05" high="0.9" optimum="0.5" value="0" aria-label="Mic level"></meter>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="monitor"> Hear myself (headphones only)</label>
+        <label>Timing fix (ms) <input type="number" id="latency" min="0" max="600" step="1" value="0" inputmode="numeric"></label>
+        <button id="calibrate">Auto-set timing</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="h-beat">
+      <h2 id="h-beat">Beat</h2>
+      <div class="row">
+        <label class="file">Load beat<input type="file" id="beatFile" accept="audio/*,.wav,.mp3,.m4a,.aiff,.flac"></label>
+        <span id="beatName">No beat loaded</span>
+        <label>Volume <input type="range" id="beatVol" min="0" max="1.2" step="0.01" value="0.8"></label>
+      </div>
+      <canvas id="beatWave" class="wave" height="56" aria-label="Beat waveform. Tap to move the playhead."></canvas>
+    </section>
+
+    <section aria-labelledby="h-punch">
+      <h2 id="h-punch">Punch-in</h2>
+      <div class="row">
+        <button id="setIn">Set IN here</button>
+        <button id="setOut">Set OUT here</button>
+        <button id="clearPunch">Clear</button>
+        <label>Pre-roll (sec) <input type="number" id="preroll" min="0" max="10" value="3" inputmode="numeric"></label>
+      </div>
+      <p id="punchInfo">Off. Records from the playhead until you press Stop.</p>
+    </section>
+
+    <section aria-labelledby="h-tracks">
+      <h2 id="h-tracks">Vocal tracks</h2>
+      <div id="tracks"></div>
+      <div class="row">
+        <button id="addTrack">+ Add track</button>
+        <button id="undo">Undo</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="h-out">
+      <h2 id="h-out">Export &amp; project</h2>
+      <div class="row">
+        <label>Master <select id="masterTarget">
+            <option value="-14">Streaming (-14 LUFS)</option>
+            <option value="-10">Loud (-10 LUFS)</option>
+            <option value="0">Off (raw mix)</option>
+          </select></label>
+        <button id="exportMix" class="gold">Export mix (WAV)</button>
+        <button id="exportStems">Export vocal stems</button>
+        <button id="backup">Save project file</button>
+        <label class="file">Open project file<input type="file" id="openFile" accept=".booth"></label>
+        <button id="newProj" class="danger">New song</button>
+      </div>
+    </section>
+    </div>
+  </main>
+
+  <footer class="transport" id="transport">
+    <output id="time">0:00.0</output>
+    <input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Playhead">
+    <div class="buttons">
+      <button id="rtz" aria-label="Back to start">⏮</button>
+      <button id="play">▶ Play</button>
+      <button id="rec" class="rec">● Record</button>
+      <button id="stop">■ Stop</button>
+    </div>
+  </footer>
+
+  <script src="dsp.js"></script>
+  <script src="beat.js"></script>
+  <script src="app.js"></script>
+  <script src="beat-ui.js"></script>
+</body>
+</html>
