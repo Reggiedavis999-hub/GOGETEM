@@ -124,16 +124,47 @@
     $('loopBtn').textContent = '▶ Loop pattern';
   }
 
-  function show(which) {
-    const beat = which === 'beat';
-    if (beat) B.stop(); else stopLoop();
-    $('beatView').hidden = !beat;
-    $('studioView').hidden = beat;
-    $('transport').hidden = beat;
-    $('tabBeat').setAttribute('aria-pressed', String(beat));
-    $('tabStudio').setAttribute('aria-pressed', String(!beat));
-    if (beat) draw(); else B.redraw();
+  let entered = false, noBeat = false;
+
+  function setupState() {
+    const name = B.project().beatName;
+    $('setupBeatInfo').textContent = name ? `Beat ready: ${name}` : noBeat ? 'Recording with no beat.' : 'No beat picked yet.';
+    $('enter').disabled = !(name || noBeat);
   }
+
+  function show(which) {
+    if (which === 'beat') B.stop(); else stopLoop();
+    if (which === 'setup') B.stop();
+    if (which === 'studio') entered = true;
+    $('setupView').hidden = which !== 'setup';
+    $('beatView').hidden = which !== 'beat';
+    $('studioView').hidden = which !== 'studio';
+    $('transport').hidden = which !== 'studio';
+    $('status').classList.toggle('low', which !== 'studio');
+    $('tabs').hidden = which === 'setup' && !entered;
+    for (const [id, name] of [['tabBeat', 'beat'], ['tabStudio', 'studio'], ['tabSetup', 'setup']]) $(id).setAttribute('aria-pressed', String(which === name));
+    if (which === 'beat') draw();
+    if (which === 'studio') B.redraw();
+    if (which === 'setup') { $('setupName').value = B.project().name === 'Untitled' ? '' : B.project().name; setupState(); }
+    ($('projName').closest('label') || $('projName')).hidden = which === 'setup';
+    window.scrollTo(0, 0);
+  }
+
+  $('setupName').addEventListener('change', (e) => B.rename(e.target.value.trim()));
+  $('setupBeat').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (await B.loadBeat(file)) noBeat = false;
+    setupState();
+  });
+  $('setupMake').addEventListener('click', () => { entered = true; $('tabs').hidden = false; show('beat'); });
+  $('setupNone').addEventListener('click', () => { B.removeBeat(); noBeat = true; setupState(); });
+  $('setupMic').addEventListener('click', () => B.connectMic());
+  $('enter').addEventListener('click', () => show('studio'));
+  $('resume').addEventListener('click', () => show('studio'));
+  $('tabSetup').addEventListener('click', () => { if (!B.recording()) show('setup'); });
+  show('setup');
+  B.ready().then(() => { $('resume').hidden = !B.hasSong(); if (B.hasSong()) $('resume').textContent = `Continue “${B.project().name}”`; setupState(); });
 
   $('bkey').append(...NOTE.map((n, i) => new Option(n, i)));
   $('sound').append(...BEAT.SOUNDS.map((s) => new Option(s[0].toUpperCase() + s.slice(1), s)));
@@ -177,5 +208,5 @@
   });
   $('tabBeat').addEventListener('click', () => { if (!B.recording()) show('beat'); });
   $('tabStudio').addEventListener('click', () => show('studio'));
-  B.onLoad(() => { stopLoop(); draw(); });
+  B.onLoad(() => { stopLoop(); draw(); noBeat = false; $('resume').hidden = true; show('setup'); });
 })();

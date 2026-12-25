@@ -22,6 +22,7 @@
   let ctx = null, stream = null, micNode = null, capture = null, monitorGain = null;
   let playing = null;             // { t0, from, sources, graphs }
   let take = null;                // recording in progress
+  let restored = null;
   let playhead = 0, punchIn = null, punchOut = null, busy = false;
   const undoStack = [];
 
@@ -34,11 +35,20 @@
   /* ---------- audio engine ---------- */
   async function audio() {
     if (!ctx) {
-      if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
       ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
     }
-    if (ctx.state !== 'running') await ctx.resume();
+    // iPhone: 'playback' uses the loud speaker and ignores the silent switch
+    session(stream ? 'play-and-record' : 'playback');
+    if (ctx.state !== 'running') {
+      // some phones never settle resume(); do not let that freeze the buttons
+      await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 1500))]);
+      if (ctx.state !== 'running') throw new Error('the phone blocked audio. Tap Play again');
+    }
     return ctx;
+  }
+
+  function session(type) {
+    try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (err) { /* not supported */ }
   }
 
   async function connectMic() {
@@ -48,6 +58,7 @@
     }
     try {
       await audio();
+      session('play-and-record');
       if (stream) stream.getTracks().forEach((t) => t.stop());
       const id = $('device').value;
       stream = await navigator.mediaDevices.getUserMedia({
@@ -110,7 +121,7 @@
 
   function onCapture(e) {
     const m = e.data;
-    if ('peak' in m) $('meter').value = Math.min(1, m.peak);
+    if ('peak' in m) $('meter').value = $('setupMeter').value = Math.min(1, m.peak);
     else if (m.done) { if (take && take.onDone) take.onDone(); }
     else if (take) take.chunks.push(m);
   }
@@ -339,6 +350,9 @@
       if (playhead >= songLength() - 0.05) playhead = 0;
       if (songLength() === 0) { say('Nothing to play yet. Load a beat or record.'); return; }
       playing = startSources(playhead);
+      say('Playing.');
+    } catch (err) {
+      say(`Could not play: ${err.message}`, true);
     } finally { busy = false; }
   }
 
@@ -370,6 +384,12 @@
       document.body.classList.add('recording');
       stayAwake(true);
       say(punch ? `Punching ${track.name}: ${fmt(punchIn)} to ${fmt(punchOut)}.` : `Recording ${track.name}. Press Stop when done.`);
+    } catch (err) {
+      take = null;
+      if (capture) capture.port.postMessage({ on: false });
+      halt();
+      document.body.classList.remove('recording');
+      say(`Could not record: ${err.message}`, true);
     } finally { busy = false; }
   }
 
@@ -707,6 +727,8 @@
     const pos = position();
     const total = Math.max(songLength(), 30);
     $('time').textContent = fmt(pos);
+    const label = playing && !take ? '❚❚ Pause' : '▶ Play';
+    if ($('play').textContent !== label) $('play').textContent = label;
     $('seek').max = total;
     if (document.activeElement !== $('seek')) $('seek').value = pos;
     if (take && !take.stopping && take.recTo !== null && pos >= take.recTo) stop();
@@ -820,7 +842,10 @@
 
   window.Booth = {
     project: () => project,
-    buffers, audio, save, say, addSample, stop,
+    buffers, audio, save, say, addSample, stop, connectMic, loadBeat, removeBeat,
+    rename: (name) => { project.name = name || 'Untitled'; $('projName').value = project.name; save(); },
+    hasSong: () => !!(project.beatName || project.tracks.some((t) => t.clips.length)),
+    ready: () => restored,
     redraw: () => render(),
     recording: () => !!take,
     beatEdited: () => { beatStale = true; },
@@ -838,6 +863,29 @@
       say('Beat is loaded. Arm a track and hit Record.');
     }
   };
+
+  async function loadBeat(file) {
+    if (!file || take) return false;
+    say('Loading beat…');
+    try {
+      const decoded = await decode(file);
+      halt();
+      beat = decoded; beatBlob = file; project.beatSource = 'file'; project.beatName = file.name; playhead = 0;
+      render(); save();
+      say(`Beat loaded: ${file.name}`);
+      return true;
+    } catch (err) {
+      say('This phone cannot read that audio file. Try an MP3 or WAV.', true);
+      return false;
+    }
+  }
+
+  function removeBeat() {
+    if (take) return;
+    halt();
+    beat = beatBlob = null; project.beatSource = ''; project.beatName = ''; playhead = 0;
+    render(); save();
+  }
 
   /* ---------- files ---------- */
   function download(data, name, type) {
@@ -951,27 +999,13 @@
   $('preroll').addEventListener('change', (e) => { project.preroll = Math.max(0, Math.min(10, Number(e.target.value) || 0)); save(); });
   $('calibrate').addEventListener('click', calibrate);
   $('projName').addEventListener('change', (e) => { project.name = e.target.value || 'Untitled'; save(); });
-  $('beatFile').addEventListener('change', async (e) => {
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (!file || take) return;
-    say('Loading beat…');
-    try {
-      const decoded = await decode(file);
-      halt();
-      beat = decoded; beatBlob = file; project.beatSource = 'file'; project.beatName = file.name; playhead = 0;
-      render(); save();
-      say(`Beat loaded: ${file.name}`);
-    } catch (err) {
-      say('This browser cannot read that audio file. Try a WAV or MP3.', true);
-    }
-  });
+  $('beatFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; loadBeat(f); });
   $('beatVol').addEventListener('input', (e) => { project.beatVol = Number(e.target.value); refreshLive(); });
   $('beatVol').addEventListener('change', save);
   $('beatWave').addEventListener('click', seekFromClick);
   $('seek').addEventListener('input', (e) => seekTo(Number(e.target.value)));
   $('rtz').addEventListener('click', () => seekTo(0));
-  $('play').addEventListener('click', play);
+  $('play').addEventListener('click', () => { if (playing && !take) stop(); else play(); });
   $('rec').addEventListener('click', record);
   $('stop').addEventListener('click', stop);
   $('setIn').addEventListener('click', () => { punchIn = position(); if (punchOut !== null && punchOut <= punchIn) punchOut = null; render(); });
@@ -1024,5 +1058,8 @@
   window.addEventListener('beforeunload', (e) => { if (take) e.preventDefault(); });
 
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
-  restore().finally(() => { render(); tick(); });
+  window.addEventListener('error', (e) => say(`Something broke: ${e.message}. Send a screenshot of this.`, true));
+  window.addEventListener('unhandledrejection', (e) => say(`Something broke: ${e.reason && e.reason.message}. Send a screenshot of this.`, true));
+  render(); tick();   // show the studio even if saved data is slow to open
+  restored = Promise.race([restore(), new Promise((r) => setTimeout(r, 4000))]).then(render);
 })();

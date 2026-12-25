@@ -20,11 +20,31 @@
   </header>
 
   <main>
-    <nav class="row" aria-label="Screens">
+    <nav class="row" id="tabs" aria-label="Screens" hidden>
       <button id="tabBeat" aria-pressed="false">1. Make beat</button>
-      <button id="tabStudio" aria-pressed="true">2. Record &amp; mix</button>
+      <button id="tabStudio" aria-pressed="true">2. Studio</button>
+      <button id="tabSetup">Setup</button>
     </nav>
-    <p id="status" role="status" aria-live="polite">Make a beat or load one, then tap <b>Connect mic</b>. Wear headphones.</p>
+
+    <div id="setupView">
+      <section aria-labelledby="h-setup">
+        <h2 id="h-setup">Set up your song</h2>
+        <button id="resume" class="gold big" hidden>Continue last song</button>
+        <h3>1. Name it</h3>
+        <label class="wide">Song name <input id="setupName" autocomplete="off" placeholder="Untitled"></label>
+        <h3>2. Get a beat</h3>
+        <div class="row">
+          <label class="file">Load a beat<input type="file" id="setupBeat" accept="audio/*,.wav,.mp3,.m4a,.aiff,.flac"></label>
+          <button id="setupMake">Make a beat</button>
+          <button id="setupNone">No beat</button>
+        </div>
+        <p id="setupBeatInfo">No beat picked yet.</p>
+        <h3>3. Check your mic</h3>
+        <div class="row"><button id="setupMic">Connect mic</button></div>
+        <meter id="setupMeter" min="0" max="1" value="0" aria-label="Mic level"></meter>
+        <button id="enter" class="gold big" disabled>Enter the studio</button>
+      </section>
+    </div>
 
     <div id="beatView" hidden>
       <section aria-labelledby="h-bm">
@@ -63,10 +83,24 @@
       </section>
     </div>
 
-    <div id="studioView">
-
-    <section aria-labelledby="h-in">
-      <h2 id="h-in">Input</h2>
+    <div id="studioView" hidden>
+<section aria-labelledby="h-tracks">
+      <h2 id="h-tracks">Tracks</h2>
+      <article class="track beat"><strong>Beat</strong>
+      <div class="row">
+        <label class="file">Load beat<input type="file" id="beatFile" accept="audio/*,.wav,.mp3,.m4a,.aiff,.flac"></label>
+        <span id="beatName">No beat loaded</span>
+        <label>Volume <input type="range" id="beatVol" min="0" max="1.2" step="0.01" value="0.8"></label>
+      </div>
+      <canvas id="beatWave" class="wave" height="56" aria-label="Beat waveform. Tap to move the playhead."></canvas>
+    </article>
+      <div id="tracks"></div>
+      <div class="row">
+        <button id="addTrack">+ Add track</button>
+        <button id="undo">Undo</button>
+      </div>
+    </section>
+<details class="panel"><summary>Mic setup</summary>
       <div class="row">
         <button id="connect" class="gold">Connect mic</button>
         <label>Mic <select id="device"><option value="">Default</option></select></label>
@@ -84,20 +118,8 @@
         <label>Timing fix (ms) <input type="number" id="latency" min="0" max="600" step="1" value="0" inputmode="numeric"></label>
         <button id="calibrate">Auto-set timing</button>
       </div>
-    </section>
-
-    <section aria-labelledby="h-beat">
-      <h2 id="h-beat">Beat</h2>
-      <div class="row">
-        <label class="file">Load beat<input type="file" id="beatFile" accept="audio/*,.wav,.mp3,.m4a,.aiff,.flac"></label>
-        <span id="beatName">No beat loaded</span>
-        <label>Volume <input type="range" id="beatVol" min="0" max="1.2" step="0.01" value="0.8"></label>
-      </div>
-      <canvas id="beatWave" class="wave" height="56" aria-label="Beat waveform. Tap to move the playhead."></canvas>
-    </section>
-
-    <section aria-labelledby="h-punch">
-      <h2 id="h-punch">Punch-in</h2>
+    </details>
+<details class="panel"><summary>Punch-in</summary>
       <div class="row">
         <button id="setIn">Set IN here</button>
         <button id="setOut">Set OUT here</button>
@@ -105,19 +127,8 @@
         <label>Pre-roll (sec) <input type="number" id="preroll" min="0" max="10" value="3" inputmode="numeric"></label>
       </div>
       <p id="punchInfo">Off. Records from the playhead until you press Stop.</p>
-    </section>
-
-    <section aria-labelledby="h-tracks">
-      <h2 id="h-tracks">Vocal tracks</h2>
-      <div id="tracks"></div>
-      <div class="row">
-        <button id="addTrack">+ Add track</button>
-        <button id="undo">Undo</button>
-      </div>
-    </section>
-
-    <section aria-labelledby="h-out">
-      <h2 id="h-out">Export &amp; project</h2>
+    </details>
+<details class="panel"><summary>Export &amp; project</summary>
       <div class="row">
         <label>Master <select id="masterTarget">
             <option value="-14">Streaming (-14 LUFS)</option>
@@ -130,11 +141,12 @@
         <label class="file">Open project file<input type="file" id="openFile" accept=".booth"></label>
         <button id="newProj" class="danger">New song</button>
       </div>
-    </section>
+    </details>
     </div>
   </main>
 
-  <footer class="transport" id="transport">
+  <p id="status" role="status" aria-live="polite">Wear headphones when you record.</p>
+  <footer class="transport" id="transport" hidden>
     <output id="time">0:00.0</output>
     <input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Playhead">
     <div class="buttons">

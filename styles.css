@@ -54,3 +54,9 @@ button.cell.on, button.cell[aria-pressed=true] { background:var(--gold); border-
 .file.mini { min-height:32px; padding:2px 8px; }
 .wide, .wide input { width:100%; }
 .wide { flex-wrap:wrap; }
+#status { position:fixed; left:8px; right:8px; bottom:calc(150px + env(safe-area-inset-bottom)); margin:0 auto; max-width:900px; z-index:6; font-size:.85rem; box-shadow:0 2px 12px #000a; }
+#status.low { bottom:calc(8px + env(safe-area-inset-bottom)); }
+body { padding-bottom:calc(230px + env(safe-area-inset-bottom)); }
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:2px 14px; margin-bottom:12px; }
+.big { width:100%; min-height:56px; font-size:1.05rem; margin-top:10px; }
+.track.beat strong { color:var(--gold); }
