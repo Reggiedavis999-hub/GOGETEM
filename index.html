@@ -101,7 +101,7 @@
           <button id="clearPunch">Clear</button>
           <label class="file">Load beat<input type="file" id="beatFile" accept="audio/*,.wav,.mp3,.m4a,.aiff,.flac"></label>
           <button id="addTrack">+ Track</button>
-          <button id="undo">Undo</button>
+          <button id="undo">↶ Undo</button>
           <label class="file">Open<input type="file" id="openFile" accept=".booth"></label>
           <button id="backup">Save</button>
           <button id="exportMix">Export</button>
@@ -112,7 +112,7 @@
           <div id="heads">
             <div class="ruler-gap"></div>
             <div class="head">
-              <div class="hname"><strong>Beat</strong></div>
+              <div class="hname"><strong>Beat</strong><button id="delBeat" class="del" aria-label="Delete beat">DEL</button></div>
               <span id="beatName">No beat loaded</span>
               <label class="slim">Vol<input type="range" id="beatVol" min="0" max="1.2" step="0.01" value="0.8"></label>
             </div>

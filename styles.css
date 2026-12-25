@@ -95,3 +95,6 @@ body.recording .tools .rec { background:var(--hot); }
 #timeline { display:block; touch-action:pan-x pan-y; cursor:pointer; }
 #cursor { position:absolute; top:0; bottom:0; left:0; width:2px; background:#3fd0ff; pointer-events:none; }
 @media (min-width:700px) { #heads { width:230px; } .tools button, .tools .file { font-size:.8rem; } }
+.head button.del { border-color:var(--hot); color:#ff8c9a; }
+.hbtns { gap:3px; }
+.head .hbtns button { padding:2px 4px; min-width:26px; }

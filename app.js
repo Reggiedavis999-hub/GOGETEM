@@ -540,6 +540,17 @@
     }
   }
 
+  function deleteTrack(t) {
+    if (take) return;
+    halt();
+    pushUndo();
+    project.tracks = project.tracks.filter((x) => x.id !== t.id);
+    if (!project.tracks.length) project.tracks = [newTrack('Lead')];
+    if (!project.tracks.some((x) => x.id === project.armed)) project.armed = project.tracks[0].id;
+    render(); save();
+    say(`Deleted ${t.name}. Tap Undo to bring it back.`);
+  }
+
   function headCard(t) {
     const button = (text, label, on, fn, cls = '') => {
       const b = el('button', { type: 'button', textContent: text, ariaLabel: label, className: cls });
@@ -557,7 +568,8 @@
       el('div', { className: 'hbtns' },
         button('ARM', `Arm ${t.name}`, project.armed === t.id, change(() => { project.armed = t.id; }), 'arm'),
         button('M', `Mute ${t.name}`, t.mute, change(() => { t.mute = !t.mute; })),
-        button('S', `Solo ${t.name}`, t.solo, change(() => { t.solo = !t.solo; }))),
+        button('S', `Solo ${t.name}`, t.solo, change(() => { t.solo = !t.solo; })),
+        button('DEL', `Delete ${t.name}`, null, () => deleteTrack(t), 'del')),
       volume, pan);
   }
 
@@ -597,13 +609,7 @@
       return el('label', {}, label, s);
     };
     const del = el('button', { type: 'button', textContent: 'Delete', className: 'danger' });
-    del.addEventListener('click', () => {
-      if (take || project.tracks.length === 1 || !confirm(`Delete track "${t.name}"?`)) return;
-      pushUndo();
-      project.tracks = project.tracks.filter((x) => x.id !== t.id);
-      if (project.armed === t.id) project.armed = project.tracks[0].id;
-      render(); save();
-    });
+    del.addEventListener('click', () => deleteTrack(t));
     const fx = el('details', {},
       el('summary', { textContent: 'Mix & effects' }),
       el('div', { className: 'fx' },
@@ -742,7 +748,7 @@
     $('punchInfo').textContent = punchIn === null ? 'Off. Records from the playhead until you press Stop.'
       : punchOut === null ? `IN at ${fmt(punchIn)}. Now set OUT.`
         : `On: replaces ${fmt(punchIn)} to ${fmt(punchOut)} on the armed track.`;
-    $('undo').disabled = !undoStack.length;
+    $('delBeat').hidden = !project.beatName;
     drawAll();
   }
 
@@ -784,7 +790,10 @@
 
   /* ---------- undo + storage ---------- */
   function pushUndo() {
-    undoStack.push(JSON.stringify(project.tracks));
+    undoStack.push({
+      tracks: JSON.stringify(project.tracks), armed: project.armed,
+      beat, beatBlob, beatSource: project.beatSource, beatName: project.beatName
+    });
     if (undoStack.length > 30) undoStack.shift();
   }
 
@@ -929,6 +938,7 @@
   function removeBeat() {
     if (take) return;
     halt();
+    if (project.beatName) pushUndo();
     beat = beatBlob = null; project.beatSource = ''; project.beatName = ''; playhead = 0;
     render(); save();
   }
@@ -1069,11 +1079,17 @@
     render(); save();
   });
   $('undo').addEventListener('click', () => {
-    if (take || !undoStack.length) return;
+    if (take) return;
+    if (!undoStack.length) { say('Nothing to undo yet.'); return; }
     halt();
-    project.tracks = JSON.parse(undoStack.pop());
+    const was = undoStack.pop();
+    project.tracks = JSON.parse(was.tracks);
+    project.armed = was.armed;
+    project.beatSource = was.beatSource; project.beatName = was.beatName;
+    beat = was.beat; beatBlob = was.beatBlob;
     if (!project.tracks.some((t) => t.id === project.armed)) project.armed = project.tracks[0].id;
     render(); save();
+    say('Undone.');
   });
   $('exportMix').addEventListener('click', () => exporting(async () => {
     download(await bounce(project.tracks, true), `${safeName()} - mix.wav`, 'audio/wav');
@@ -1101,6 +1117,7 @@
   });
   window.addEventListener('resize', drawAll);
   $('timeline').addEventListener('click', seekFromClick);
+  $('delBeat').addEventListener('click', () => { removeBeat(); say('Beat deleted. Tap Undo to bring it back.'); });
   $('monBtn').addEventListener('click', () => {
     $('monitor').checked = !$('monitor').checked;
     $('monitor').dispatchEvent(new Event('change'));
