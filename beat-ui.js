@@ -139,14 +139,13 @@
     $('setupView').hidden = which !== 'setup';
     $('beatView').hidden = which !== 'beat';
     $('studioView').hidden = which !== 'studio';
-    $('transport').hidden = which !== 'studio';
-    $('status').classList.toggle('low', which !== 'studio');
     $('tabs').hidden = which === 'setup' && !entered;
     for (const [id, name] of [['tabBeat', 'beat'], ['tabStudio', 'studio'], ['tabSetup', 'setup']]) $(id).setAttribute('aria-pressed', String(which === name));
     if (which === 'beat') draw();
     if (which === 'studio') B.redraw();
     if (which === 'setup') { $('setupName').value = B.project().name === 'Untitled' ? '' : B.project().name; setupState(); }
     ($('projName').closest('label') || $('projName')).hidden = which === 'setup';
+    document.querySelector('header').hidden = which === 'studio';
     window.scrollTo(0, 0);
   }
 

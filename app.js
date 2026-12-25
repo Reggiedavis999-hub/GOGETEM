@@ -121,7 +121,7 @@
 
   function onCapture(e) {
     const m = e.data;
-    if ('peak' in m) $('meter').value = $('setupMeter').value = Math.min(1, m.peak);
+    if ('peak' in m) $('meter').value = $('setupMeter').value = $('inMeter').value = Math.min(1, m.peak);
     else if (m.done) { if (take && take.onDone) take.onDone(); }
     else if (take) take.chunks.push(m);
   }
@@ -153,7 +153,7 @@
     delay.delayTime.value = Math.min(1, 45 / project.machine.bpm); // dotted eighth at beat tempo fb.gain.value = 0.32; echoOut.gain.value = 0.8;
     delay.connect(fb).connect(delay);
     delay.connect(echoOut).connect(input);
-    return { input, verb, delay };
+    return { input, verb, delay, out: limiter };
   }
 
   function buildChain(c, master) {
@@ -299,6 +299,8 @@
 
   function startSources(from) {
     const master = buildMaster(ctx);
+    analyser = ctx.createAnalyser();
+    master.out.connect(analyser);
     const t0 = ctx.currentTime + 0.12;
     const state = { t0, from, master, sources: [], graphs: new Map(), beatGain: null };
     const launch = (buffer, dest) => {
@@ -491,37 +493,72 @@
   }
 
   /* ---------- drawing ---------- */
-  function drawWave(canvas, pieces, color) {
-    const w = canvas.clientWidth, h = canvas.clientHeight, dpr = window.devicePixelRatio || 1;
-    if (!w) return;
-    canvas.width = w * dpr; canvas.height = h * dpr;
+  const RULER = 30, LANE = 128;
+  let pps = 18, selected = null, analyser = null;
+
+  const span = () => Math.max(songLength(), 30);
+
+  function drawAll() {
+    const wrap = $('scroller');
+    if (!wrap.clientWidth) return;
+    const total = span();
+    pps = Math.max(wrap.clientWidth / total, Math.min(18, 3600 / total));
+    const w = Math.round(total * pps), height = RULER + LANE * (project.tracks.length + 1);
+    const canvas = $('timeline'), dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(15e6 / (w * height)));
+    canvas.width = w * dpr; canvas.height = height * dpr;
+    canvas.style.width = `${w}px`; canvas.style.height = `${height}px`;
     const g = canvas.getContext('2d');
     g.scale(dpr, dpr);
-    const total = Math.max(songLength(), 30);
-    if (punchIn !== null) {
-      g.fillStyle = 'rgba(210,40,63,.28)';
-      g.fillRect((punchIn / total) * w, 0, Math.max(2, (((punchOut ?? punchIn) - punchIn) / total) * w), h);
+    g.fillStyle = '#08080a'; g.fillRect(0, 0, w, height);
+    g.font = '10px system-ui'; g.textBaseline = 'middle';
+    for (let t = 0; t < total; t += 5) {
+      g.fillStyle = '#2b2b33'; g.fillRect(Math.round(t * pps), 0, 1, height);
+      g.fillStyle = '#8a8a92'; g.fillText(fmt(t), t * pps + 4, RULER / 2);
     }
-    g.fillStyle = color;
-    for (const p of pieces) {
-      const x0 = Math.floor((p.start / total) * w), x1 = Math.ceil(((p.start + p.dur) / total) * w);
-      for (let x = x0; x < x1; x++) {
-        const t = (x / w) * total - p.start;
-        const a = Math.max(0, Math.floor((p.offset + t) * p.sr));
-        const b = Math.min(p.data.length, Math.floor((p.offset + t + total / w) * p.sr));
-        let peak = 0;
-        for (let i = a; i < b; i += 16) peak = Math.max(peak, Math.abs(p.data[i]));
-        g.fillRect(x, h / 2 - (peak * h) / 2, 1, Math.max(1, peak * h));
+    const lane = (i, pieces, color) => {
+      const top = RULER + i * LANE + 6, hh = LANE - 16, mid = top + hh / 2;
+      for (const p of pieces) {
+        const x0 = Math.floor(p.start * pps), x1 = Math.ceil((p.start + p.dur) * pps);
+        g.fillStyle = '#1b1b21'; g.fillRect(x0, top, x1 - x0, hh);
+        g.fillStyle = color;
+        for (let x = x0; x < x1; x++) {
+          const t = x / pps - p.start;
+          const from = Math.max(0, Math.floor((p.offset + t) * p.sr));
+          const to = Math.min(p.data.length, Math.floor((p.offset + t + 1 / pps) * p.sr));
+          let peak = 0;
+          for (let k = from; k < to; k += 16) peak = Math.max(peak, Math.abs(p.data[k]));
+          const size = Math.max(1, Math.min(1, peak) * (hh - 8));
+          g.fillRect(x, mid - size / 2, 1, size);
+        }
       }
+    };
+    lane(0, beat ? [{ start: 0, offset: 0, dur: beat.duration, data: beat.getChannelData(0), sr: beat.sampleRate }] : [], '#38b6e0');
+    project.tracks.forEach((t, i) => lane(i + 1, t.clips.map((c) => ({ ...c, ...buffers.get(c.buf) })), '#d4af37'));
+    if (punchIn !== null) {
+      g.fillStyle = 'rgba(210,40,63,.25)';
+      g.fillRect(punchIn * pps, 0, Math.max(2, ((punchOut ?? punchIn) - punchIn) * pps), height);
     }
   }
 
-  function drawAll() {
-    drawWave($('beatWave'), beat ? [{ start: 0, offset: 0, dur: beat.duration, data: beat.getChannelData(0), sr: beat.sampleRate }] : [], '#d4af37');
-    for (const t of project.tracks) {
-      const cv = document.querySelector(`[data-wave="${t.id}"]`);
-      if (cv) drawWave(cv, t.clips.map((c) => ({ ...c, ...buffers.get(c.buf) })), '#f2ede4');
-    }
+  function headCard(t) {
+    const button = (text, label, on, fn, cls = '') => {
+      const b = el('button', { type: 'button', textContent: text, ariaLabel: label, className: cls });
+      if (on !== null) b.setAttribute('aria-pressed', String(on));
+      b.addEventListener('click', fn);
+      return b;
+    };
+    const change = (fn) => () => { if (take) return; fn(); selected = t.id; render(); refreshLive(); save(); };
+    const volume = slider('Vol', t, 'vol', 0, 1.5, 0.01), pan = slider('Pan', t, 'pan', -1, 1, 0.05);
+    volume.className = pan.className = 'slim';
+    return el('div', { className: `head${selected === t.id ? ' sel' : ''}` },
+      el('div', { className: 'hname' },
+        button(t.name, `Open ${t.name} effects and takes`, null, () => { selected = t.id; render(); $('trackPanel').scrollIntoView({ behavior: 'smooth' }); }, 'name'),
+        button(`Takes ${t.takes.length}`, `Takes on ${t.name}`, null, () => { selected = t.id; openTakes.add(t.id); render(); $('trackPanel').scrollIntoView({ behavior: 'smooth' }); })),
+      el('div', { className: 'hbtns' },
+        button('ARM', `Arm ${t.name}`, project.armed === t.id, change(() => { project.armed = t.id; }), 'arm'),
+        button('M', `Mute ${t.name}`, t.mute, change(() => { t.mute = !t.mute; })),
+        button('S', `Solo ${t.name}`, t.solo, change(() => { t.solo = !t.solo; }))),
+      volume, pan);
   }
 
   function el(tag, props = {}, ...kids) {
@@ -559,9 +596,6 @@
       s.addEventListener('change', () => { fn(s.value); save(); retune(); });
       return el('label', {}, label, s);
     };
-    const wave = el('canvas', { className: 'wave', height: 56, ariaLabel: `${t.name} waveform. Tap to move the playhead.` });
-    wave.dataset.wave = t.id;
-    wave.addEventListener('click', seekFromClick);
     const del = el('button', { type: 'button', textContent: 'Delete', className: 'danger' });
     del.addEventListener('click', () => {
       if (take || project.tracks.length === 1 || !confirm(`Delete track "${t.name}"?`)) return;
@@ -600,7 +634,7 @@
         toggle('Arm', project.armed === t.id, () => { project.armed = t.id; }),
         toggle('Mute', t.mute, () => { t.mute = !t.mute; }),
         toggle('Solo', t.solo, () => { t.solo = !t.solo; })),
-      wave, el('div', { className: 'row' }, chainButton(t)), takeList(t), fx);
+      el('div', { className: 'row' }, chainButton(t)), takeList(t), fx);
   }
 
   const openFx = new Set();
@@ -702,7 +736,9 @@
     $('beatVol').value = project.beatVol;
     $('latency').value = project.latency;
     $('preroll').value = project.preroll;
-    $('tracks').replaceChildren(...project.tracks.map(trackCard));
+    if (!project.tracks.some((t) => t.id === selected)) selected = project.armed;
+    $('tracks').replaceChildren(...project.tracks.map(headCard));
+    $('trackPanel').replaceChildren(trackCard(project.tracks.find((t) => t.id === selected) || project.tracks[0]));
     $('punchInfo').textContent = punchIn === null ? 'Off. Records from the playhead until you press Stop.'
       : punchOut === null ? `IN at ${fmt(punchIn)}. Now set OUT.`
         : `On: replaces ${fmt(punchIn)} to ${fmt(punchOut)} on the armed track.`;
@@ -720,13 +756,23 @@
 
   function seekFromClick(e) {
     const r = e.currentTarget.getBoundingClientRect();
-    seekTo(((e.clientX - r.left) / r.width) * Math.max(songLength(), 30));
+    seekTo((e.clientX - r.left) / pps);
   }
 
   function tick() {
     const pos = position();
     const total = Math.max(songLength(), 30);
     $('time').textContent = fmt(pos);
+    $('cursor').style.transform = `translateX(${pos * pps}px)`;
+    const wrap = $('scroller'), x = pos * pps;
+    if (playing && (x > wrap.scrollLeft + wrap.clientWidth - 12 || x < wrap.scrollLeft)) wrap.scrollLeft = Math.max(0, x - 20);
+    let level = 0;
+    if (playing && analyser) {
+      const d = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(d);
+      for (const v of d) level = Math.max(level, Math.abs(v));
+    }
+    $('outMeter').value = Math.min(1, level);
     const label = playing && !take ? '❚❚ Pause' : '▶ Play';
     if ($('play').textContent !== label) $('play').textContent = label;
     $('seek').max = total;
@@ -1002,7 +1048,6 @@
   $('beatFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; loadBeat(f); });
   $('beatVol').addEventListener('input', (e) => { project.beatVol = Number(e.target.value); refreshLive(); });
   $('beatVol').addEventListener('change', save);
-  $('beatWave').addEventListener('click', seekFromClick);
   $('seek').addEventListener('input', (e) => seekTo(Number(e.target.value)));
   $('rtz').addEventListener('click', () => seekTo(0));
   $('play').addEventListener('click', () => { if (playing && !take) stop(); else play(); });
@@ -1055,6 +1100,17 @@
     if (e.key === 'r' || e.key === 'R') record();
   });
   window.addEventListener('resize', drawAll);
+  $('timeline').addEventListener('click', seekFromClick);
+  $('monBtn').addEventListener('click', () => {
+    $('monitor').checked = !$('monitor').checked;
+    $('monitor').dispatchEvent(new Event('change'));
+  });
+  $('monitor').addEventListener('change', () => $('monBtn').setAttribute('aria-pressed', String($('monitor').checked)));
+  $('devices').addEventListener('click', () => {
+    const panel = $('monitor').closest('details');
+    panel.open = true;
+    panel.scrollIntoView({ behavior: 'smooth' });
+  });
   window.addEventListener('beforeunload', (e) => { if (take) e.preventDefault(); });
 
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

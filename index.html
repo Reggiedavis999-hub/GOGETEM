@@ -84,23 +84,47 @@
     </div>
 
     <div id="studioView" hidden>
-<section aria-labelledby="h-tracks">
-      <h2 id="h-tracks">Tracks</h2>
-      <article class="track beat"><strong>Beat</strong>
-      <div class="row">
-        <label class="file">Load beat<input type="file" id="beatFile" accept="audio/*,.wav,.mp3,.m4a,.aiff,.flac"></label>
-        <span id="beatName">No beat loaded</span>
-        <label>Volume <input type="range" id="beatVol" min="0" max="1.2" step="0.01" value="0.8"></label>
+      <div class="daw">
+        <div class="dawhead">
+          <strong>GOGETEM STUDIO</strong>
+          <div class="io"><span>IN</span><meter id="inMeter" min="0" max="1" value="0" aria-label="Input level"></meter><span>OUT</span><meter id="outMeter" min="0" max="1" value="0" aria-label="Output level"></meter></div>
+          <output id="time">0:00.0</output>
+        </div>
+        <div class="tools" role="toolbar" aria-label="Studio">
+          <button id="rtz" aria-label="Back to start">|&lt;</button>
+          <button id="play">▶ Play</button>
+          <button id="rec" class="rec">● Record</button>
+          <button id="stop">■ Stop</button>
+          <button id="monBtn" aria-pressed="false">Monitor</button>
+          <button id="setIn">Set in</button>
+          <button id="setOut">Set out</button>
+          <button id="clearPunch">Clear</button>
+          <label class="file">Load beat<input type="file" id="beatFile" accept="audio/*,.wav,.mp3,.m4a,.aiff,.flac"></label>
+          <button id="addTrack">+ Track</button>
+          <button id="undo">Undo</button>
+          <label class="file">Open<input type="file" id="openFile" accept=".booth"></label>
+          <button id="backup">Save</button>
+          <button id="exportMix">Export</button>
+          <button id="devices">Devices</button>
+        </div>
+        <input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Playhead">
+        <div class="arrange">
+          <div id="heads">
+            <div class="ruler-gap"></div>
+            <div class="head">
+              <div class="hname"><strong>Beat</strong></div>
+              <span id="beatName">No beat loaded</span>
+              <label class="slim">Vol<input type="range" id="beatVol" min="0" max="1.2" step="0.01" value="0.8"></label>
+            </div>
+            <div id="tracks"></div>
+          </div>
+          <div id="scroller">
+            <div id="lanes"><canvas id="timeline" aria-label="Timeline. Tap to move the playhead."></canvas><div id="cursor"></div></div>
+          </div>
+        </div>
       </div>
-      <canvas id="beatWave" class="wave" height="56" aria-label="Beat waveform. Tap to move the playhead."></canvas>
-    </article>
-      <div id="tracks"></div>
-      <div class="row">
-        <button id="addTrack">+ Add track</button>
-        <button id="undo">Undo</button>
-      </div>
-    </section>
-<details class="panel"><summary>Mic setup</summary>
+      <div id="trackPanel"></div>
+      <details class="panel"><summary>Mic setup</summary>
       <div class="row">
         <button id="connect" class="gold">Connect mic</button>
         <label>Mic <select id="device"><option value="">Default</option></select></label>
@@ -119,26 +143,20 @@
         <button id="calibrate">Auto-set timing</button>
       </div>
     </details>
-<details class="panel"><summary>Punch-in</summary>
+      <details class="panel"><summary>Punch-in</summary>
       <div class="row">
-        <button id="setIn">Set IN here</button>
-        <button id="setOut">Set OUT here</button>
-        <button id="clearPunch">Clear</button>
         <label>Pre-roll (sec) <input type="number" id="preroll" min="0" max="10" value="3" inputmode="numeric"></label>
       </div>
       <p id="punchInfo">Off. Records from the playhead until you press Stop.</p>
     </details>
-<details class="panel"><summary>Export &amp; project</summary>
+      <details class="panel"><summary>Export &amp; project</summary>
       <div class="row">
         <label>Master <select id="masterTarget">
             <option value="-14">Streaming (-14 LUFS)</option>
             <option value="-10">Loud (-10 LUFS)</option>
             <option value="0">Off (raw mix)</option>
           </select></label>
-        <button id="exportMix" class="gold">Export mix (WAV)</button>
         <button id="exportStems">Export vocal stems</button>
-        <button id="backup">Save project file</button>
-        <label class="file">Open project file<input type="file" id="openFile" accept=".booth"></label>
         <button id="newProj" class="danger">New song</button>
       </div>
     </details>
@@ -146,16 +164,7 @@
   </main>
 
   <p id="status" role="status" aria-live="polite">Wear headphones when you record.</p>
-  <footer class="transport" id="transport" hidden>
-    <output id="time">0:00.0</output>
-    <input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Playhead">
-    <div class="buttons">
-      <button id="rtz" aria-label="Back to start">⏮</button>
-      <button id="play">▶ Play</button>
-      <button id="rec" class="rec">● Record</button>
-      <button id="stop">■ Stop</button>
-    </div>
-  </footer>
+  
 
   <script src="dsp.js"></script>
   <script src="beat.js"></script>
