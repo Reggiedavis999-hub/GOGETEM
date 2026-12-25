@@ -73,10 +73,7 @@
       micNode.connect(monitorGain);
       setMonitor();
       capture.port.postMessage({ channel: $('channel').value });
-      const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
-      const current = stream.getAudioTracks()[0].getSettings().deviceId || id;
-      $('device').replaceChildren(...devices.map((d, i) => new Option(d.label || `Input ${i + 1}`, d.deviceId)));
-      $('device').value = current;
+      await listMics(stream.getAudioTracks()[0].getSettings().deviceId || id);
       say(`Mic connected: ${stream.getAudioTracks()[0].label || 'default input'}. Talk and watch the level bar.`);
       return true;
     } catch (err) {
@@ -84,6 +81,24 @@
       say(`Mic did not connect (${err.name}). Allow microphone access for this site and check the cable.`, true);
       return false;
     }
+  }
+
+  async function listMics(selected) {
+    const mics = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+    $('device').replaceChildren(...mics.map((d, i) => new Option(d.label || `Mic ${i + 1}`, d.deviceId)));
+    if (mics.some((d) => d.deviceId === selected)) $('device').value = selected;
+    return mics;
+  }
+
+  /* A mic was plugged in or pulled out. */
+  async function micsChanged() {
+    if (!stream) return;
+    if (take) { say('Your mic setup changed during a take. Stop, then check the Mic menu.', true); return; }
+    const before = $('device').value;
+    const mics = await listMics(before);
+    const lost = !mics.some((d) => d.deviceId === before) || stream.getAudioTracks()[0].readyState === 'ended';
+    if (lost) { $('device').value = ''; await connectMic(); }
+    else say('Mic list updated. Pick the one you want under Mic.');
   }
 
   function setMonitor() {
@@ -928,6 +943,7 @@
 
   /* ---------- wiring ---------- */
   $('connect').addEventListener('click', connectMic);
+  if (navigator.mediaDevices) navigator.mediaDevices.addEventListener('devicechange', micsChanged);
   $('device').addEventListener('change', () => { if (stream && !take) connectMic(); });
   $('channel').addEventListener('change', () => { if (capture) capture.port.postMessage({ channel: $('channel').value }); });
   $('monitor').addEventListener('change', setMonitor);
