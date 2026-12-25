@@ -255,6 +255,15 @@
     return buf;
   }
 
+  /* Keep a phone from sleeping in the middle of a take. */
+  let wakeLock = null;
+  async function stayAwake(on) {
+    try {
+      if (on && navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen');
+      else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+    } catch (err) { wakeLock = null; /* low-power mode can refuse; recording still works */ }
+  }
+
   /* ---------- transport ---------- */
   function songLength() {
     let len = beat ? beat.duration : 0;
@@ -344,6 +353,7 @@
       gate.setValueAtTime(0, playing.t0 + (recFrom - from));
       if (punch) gate.setValueAtTime(1, playing.t0 + (punchOut - from));
       document.body.classList.add('recording');
+      stayAwake(true);
       say(punch ? `Punching ${track.name}: ${fmt(punchIn)} to ${fmt(punchOut)}.` : `Recording ${track.name}. Press Stop when done.`);
     } finally { busy = false; }
   }
@@ -363,6 +373,7 @@
     await new Promise((r) => { take.onDone = r; capture.port.postMessage({ on: false }); });
     halt();
     document.body.classList.remove('recording');
+    stayAwake(false);
     finishTake(take, take.recTo === null ? stoppedAt : Math.min(stoppedAt, take.recTo), lat);
     take = null;
     render();
