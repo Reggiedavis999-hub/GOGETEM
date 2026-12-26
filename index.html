@@ -48,6 +48,8 @@
         <div class="row"><button id="setupMic">Connect mic</button><button id="setupNoPh" aria-pressed="false">No headphones</button></div>
         <p class="tip">Wired headphones keep the beat out of your vocals. No headphones? Turn that switch on.</p>
         <meter id="setupMeter" min="0" max="1" value="0" aria-label="Mic level"></meter>
+        <button id="setupSync" class="big">🎯 Sync my voice (stops the delay)</button>
+        <p class="tip">Tap it, then clap on every click. Do it once for speaker, and once for earbuds or AirPods.</p>
         <button id="enter" class="gold big" disabled>Enter the yo</button>
       </section>
     </div>
@@ -110,6 +112,7 @@
           <button id="exportMix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 14v6h14v-6"/></svg>Export</button>
           <button id="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4M8 21h8"/></svg>Devices</button>
         </div>
+        <button id="syncBtn" class="sync">🎯 Sync my voice (stops the delay)</button>
         <input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Playhead">
         <div class="steps" role="group" aria-label="Move cursor">
           <button data-step="-1">◀◀ 1s</button><button data-step="-0.1">◀ .1</button><button data-step="0.1">.1 ▶</button><button data-step="1">1s ▶▶</button>

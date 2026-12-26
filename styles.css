@@ -192,3 +192,5 @@ section, .panel, .track { background:linear-gradient(180deg,rgba(22,25,35,.78),r
   .keys { display:block; grid-column:1 / -1; color:var(--dim); font-size:.75rem; margin:0 0 8px; }
 }
 #back { margin:0 0 8px; min-height:40px; }
+
+.sync { display:block; width:calc(100% - 16px); margin:6px 8px; min-height:46px; font-weight:700; }

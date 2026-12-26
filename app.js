@@ -19,6 +19,7 @@
   const tuned = new Map();        // "id|key|scale|amount" -> Float32Array
   const cleaned = new Map();      // gated and de-essed copies
   let beatBlob = null, beat = null;
+  let busyMic = false;
   let ctx = null, stream = null, micNode = null, capture = null, monitorGain = null;
   let playing = null;             // { t0, from, sources, graphs }
   let take = null;                // recording in progress
@@ -89,7 +90,18 @@
       micNode.connect(monitorGain);
       setMonitor();
       capture.port.postMessage({ channel: $('channel').value });
-      await listMics(stream.getAudioTracks()[0].getSettings().deviceId || id);
+      let mics = await listMics(stream.getAudioTracks()[0].getSettings().deviceId || id);
+      // iPhone: stay on the phone's own mic, earbuds or not, so takes always sound the same
+      const own = !id && !busyMic && mics.find((d) => /iphone|ipad/i.test(d.label));
+      if (own && own.deviceId !== stream.getAudioTracks()[0].getSettings().deviceId) {
+        $('device').value = own.deviceId;
+        busyMic = true;
+        const ok = await connectMic(raw);
+        busyMic = false;
+        return ok;
+      }
+      route = mics.map((d) => d.label).sort().join('|') || 'default';
+      applySync();
       say(`Mic connected: ${stream.getAudioTracks()[0].label || 'default input'}. Talk and watch the level bar.`);
       return true;
     } catch (err) {
@@ -110,6 +122,7 @@
   async function micsChanged() {
     if (!stream) return;
     if (take) { say('Your mic setup changed during a take. Stop, then check the Mic menu.', true); return; }
+    if (/iphone|ipad/i.test($('device').selectedOptions[0]?.text || '')) { $('device').value = ''; await connectMic(); return; }
     const before = $('device').value;
     const mics = await listMics(before);
     const lost = !mics.some((d) => d.deviceId === before) || stream.getAudioTracks()[0].readyState === 'ended';
@@ -455,51 +468,86 @@
     for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
     if (peak < 0.005) say('Take saved but it is silent. Check the Channel setting and the interface gain.', true);
     else if (peak > 0.99) say('Take saved but it clipped. Turn the interface gain down and redo it.', true);
+    else if (readSync()[route] === undefined) say('Take saved. If your voice sounds late, tap "Sync my voice" and record again.');
     else say(`Take ${track.takes.length} saved on ${track.name}.`);
   }
 
-  /* Plays clicks and times how late the mic hears them. */
+  /* ---------- voice sync ----------
+     How late a take lands depends on the speaker or headphones in use, so it is measured, saved
+     on this device (not in the song), and put back for every new song. */
+  const SYNC = 'yo-voice-sync';
+  let route = 'default';
+  const readSync = () => { try { return JSON.parse(localStorage.getItem(SYNC)) || {}; } catch (err) { return {}; } };
+  function keepSync(ms) {
+    const all = readSync();
+    all[route] = all.last = ms;
+    try { localStorage.setItem(SYNC, JSON.stringify(all)); } catch (err) { /* private mode */ }
+  }
+  function applySync() {
+    const all = readSync(), ms = all[route] ?? all.last;
+    if (ms !== undefined) { project.latency = ms; $('latency').value = ms; }
+    showSync();
+  }
+  function showSync() {
+    const all = readSync(), ms = all[route] ?? (route === 'default' ? all.last : undefined), here = ms !== undefined;
+    for (const id of ['syncBtn', 'setupSync']) {
+      $(id).textContent = here ? `✓ Voice synced (${ms} ms) · tap to redo` : '🎯 Sync my voice (stops the delay)';
+      $(id).classList.toggle('gold', !here);
+    }
+  }
+
+  /* Eight clicks; you clap on each. Through a speaker the mic hears the clicks by itself. */
   async function calibrate() {
-    if (busy || take || playing) return;
-    if (!stream && !(await connectMic())) return;
+    if (busy || take) return;
+    halt();
     busy = true;
-    say('Hold the headphones against the mic (or use speakers). Listening for 4 clicks…');
-    await audio();
-    const sr = ctx.sampleRate;
-    const click = ctx.createBuffer(1, Math.round(sr * 0.01), sr);
-    click.getChannelData(0).forEach((_, i, d) => { d[i] = Math.sin((2 * Math.PI * 1500 * i) / sr) * 0.9; });
-    take = { chunks: [] };
-    capture.port.postMessage({ on: true });
-    const t0 = ctx.currentTime + 0.4;
-    for (let n = 0; n < 4; n++) {
-      const s = ctx.createBufferSource();
-      s.buffer = click;
-      s.connect(ctx.destination);
-      s.start(t0 + n * 0.8);
-    }
-    await new Promise((r) => setTimeout(r, 3900));
-    await new Promise((r) => { take.onDone = r; capture.port.postMessage({ on: false }); });
-    const hits = [];
-    for (let n = 0; n < 4; n++) {
-      const a = Math.round((t0 + n * 0.8) * sr), win = [];
-      for (const c of take.chunks) {
-        c.data.forEach((v, i) => { const k = c.frame + i - a; if (k >= 0 && k < sr * 0.6) win[k] = Math.abs(v); });
+    try {
+      // echo cancelling would erase the clicks and claps, so measure with it off
+      if ((!stream || project.noPhones) && !(await connectMic(true))) return;
+      await audio();
+      say('Get ready: CLAP on every click you hear. 8 clicks.');
+      const sr = ctx.sampleRate, gap = 0.8;
+      const click = ctx.createBuffer(1, Math.round(sr * 0.012), sr);
+      click.getChannelData(0).forEach((_, i, d) => { d[i] = Math.sin((2 * Math.PI * 1500 * i) / sr) * 0.9; });
+      take = { chunks: [] };
+      capture.port.postMessage({ on: true });
+      const t0 = ctx.currentTime + 1.5;
+      for (let n = 0; n < 8; n++) {
+        const s = ctx.createBufferSource();
+        s.buffer = click;
+        s.connect(ctx.destination);
+        s.start(t0 + n * gap);
       }
-      const peak = win.reduce((m, v) => Math.max(m, v || 0), 0);
-      if (peak < 0.02) continue;
-      hits.push((win.findIndex((v) => v > peak * 0.4) / sr) * 1000);
+      await new Promise((r) => setTimeout(r, (1.5 + 8 * gap + 0.3) * 1000));
+      await new Promise((r) => { take.onDone = r; capture.port.postMessage({ on: false }); });
+      const hits = [];
+      for (let n = 2; n < 8; n++) {   // the first two are for finding the rhythm
+        const a = Math.round((t0 + n * gap) * sr), win = new Float32Array(Math.round(sr * 0.65));
+        for (const c of take.chunks) {
+          c.data.forEach((v, i) => { const k = c.frame + i - a; if (k >= 0 && k < win.length) win[k] = Math.abs(v); });
+        }
+        const peak = win.reduce((m, v) => Math.max(m, v), 0);
+        if (peak < 0.03) continue;
+        hits.push((win.findIndex((v) => v > peak * 0.4) / sr) * 1000);
+      }
+      take = null;
+      hits.sort((x, y) => x - y);
+      const mid = hits.slice(1, -1);   // drop the earliest and latest clap
+      if (hits.length < 5 || mid[mid.length - 1] - mid[0] > 90) {
+        say('Could not get a clean read. Somewhere quiet, turn it up, clap sharp on each click, and try again.', true);
+        return;
+      }
+      project.latency = Math.max(0, Math.min(600, Math.round(mid[Math.floor(mid.length / 2)])));
+      $('latency').value = project.latency;
+      keepSync(project.latency);
+      showSync();
+      say(`Voice synced: ${project.latency} ms. New takes will land on the beat.`);
+      save();
+    } finally {
+      take = null;
+      busy = false;
+      if (project.noPhones && stream) await connectMic();
     }
-    take = null;
-    busy = false;
-    hits.sort((x, y) => x - y);
-    if (hits.length < 3 || hits[hits.length - 1] - hits[0] > 40) {
-      say('Could not hear the clicks cleanly. Turn up the volume, get closer to the mic, try again.', true);
-      return;
-    }
-    project.latency = Math.round(hits[Math.floor(hits.length / 2)]);
-    $('latency').value = project.latency;
-    say(`Timing set to ${project.latency} ms.`);
-    save();
   }
 
   /* ---------- drawing ---------- */
@@ -1200,14 +1248,9 @@
   $('device').addEventListener('change', () => { if (stream && !take) connectMic(); });
   $('channel').addEventListener('change', () => { if (capture) capture.port.postMessage({ channel: $('channel').value }); });
   $('monitor').addEventListener('change', setMonitor);
-  $('latency').addEventListener('change', (e) => { project.latency = Math.max(0, Math.min(600, Number(e.target.value) || 0)); save(); });
+  $('latency').addEventListener('change', (e) => { project.latency = Math.max(0, Math.min(600, Number(e.target.value) || 0)); keepSync(project.latency); showSync(); save(); });
   $('preroll').addEventListener('change', (e) => { project.preroll = Math.max(0, Math.min(10, Number(e.target.value) || 0)); save(); });
-  $('calibrate').addEventListener('click', async () => {
-    // echo cancelling would erase the timing clicks, so measure with it off
-    if (project.noPhones && !(await connectMic(true))) return;
-    await calibrate();
-    if (project.noPhones) await connectMic();
-  });
+  for (const id of ['calibrate', 'syncBtn', 'setupSync']) $(id).addEventListener('click', calibrate);
   for (const id of ['noPhBtn', 'setupNoPh']) {
     $(id).addEventListener('click', async () => {
       if (take || busy) return;
@@ -1272,6 +1315,7 @@
     project = freshProject();
     buffers.clear(); tuned.clear(); stored.clear();
     beat = beatBlob = null; playhead = 0; punchIn = punchOut = null; undoStack.length = 0;
+    applySync();
     loaded(); render(); say('New joint. Name it and pick a beat.');
   }
   $('newProj').addEventListener('click', newJoint);
@@ -1308,6 +1352,7 @@
     const base = hit.c.lat ?? project.latency;
     project.latency = Math.max(0, Math.min(600, Math.round(base - (hit.c.shift || 0) * 1000)));
     $('latency').value = project.latency;
+    keepSync(project.latency); showSync();
     save();
     say(`Next takes will use a ${project.latency} ms timing fix.`);
   });
@@ -1328,5 +1373,5 @@
   window.addEventListener('error', (e) => say(`Something broke: ${e.message}. Send a screenshot of this.`, true));
   window.addEventListener('unhandledrejection', (e) => say(`Something broke: ${e.reason && e.reason.message}. Send a screenshot of this.`, true));
   render(); tick();   // show the studio even if saved data is slow to open
-  restored = Promise.race([restore(), new Promise((r) => setTimeout(r, 4000))]).then(render);
+  restored = Promise.race([restore(), new Promise((r) => setTimeout(r, 4000))]).then(() => { applySync(); render(); });
 })();
