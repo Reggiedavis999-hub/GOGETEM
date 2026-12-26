@@ -16,7 +16,7 @@ button.gold { background:var(--gold); color:#14100a; border-color:var(--gold); f
 button.danger { border-color:var(--red); }
 button[aria-pressed=true] { background:var(--gold); color:#14100a; }
 :focus-visible, .file:focus-within { outline:3px solid var(--gold); outline-offset:2px; }
-.file { position:relative; display:inline-flex; align-items:center; }
+.file { position:relative; display:inline-flex; align-items:center; overflow:hidden; }
 .file input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; }
 input[type=number] { width:5.5em; }
 input[type=range] { accent-color:var(--gold); min-height:32px; }
@@ -47,7 +47,7 @@ h3 { font-size:.9rem; margin:16px 0 6px; }
 h3 small { color:var(--dim); font-weight:400; }
 .grid { overflow-x:auto; padding-bottom:6px; }
 .gridrow { display:flex; gap:3px; margin-bottom:3px; width:max-content; }
-.lane { position:sticky; left:0; z-index:1; background:var(--panel); width:92px; flex:none; display:flex; align-items:center; justify-content:space-between; font-size:.8rem; padding-right:4px; }
+.lane { position:sticky; left:0; z-index:1; background:var(--panel); width:108px; flex:none; display:flex; align-items:center; gap:6px; font-size:.8rem; padding-right:8px; white-space:nowrap; }
 button.cell { width:36px; min-height:36px; padding:0; flex:none; border-radius:5px; }
 button.cell.beatstart { background:#362d27; }
 button.cell.on, button.cell[aria-pressed=true] { background:var(--gold); border-color:var(--gold); color:#14100a; }

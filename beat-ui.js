@@ -25,8 +25,9 @@
     r.className = 'gridrow';
     const name = document.createElement('span');
     name.className = 'lane';
-    name.append(label);
+    // the + goes on the far left so it is nowhere near step 1
     if (extra) name.append(extra);
+    name.append(label);
     r.append(name, ...cells);
     return r;
   }
@@ -198,9 +199,10 @@
   $('setupMic').addEventListener('click', () => B.connectMic());
   $('enter').addEventListener('click', () => show('studio'));
   $('resume').addEventListener('click', () => show('studio'));
+  $('startNew').addEventListener('click', () => B.newJoint());
   $('tabSetup').addEventListener('click', () => { if (!B.recording()) show('setup'); });
   show('setup');
-  B.ready().then(() => { $('resume').hidden = !B.hasSong(); if (B.hasSong()) $('resume').textContent = `Continue “${B.project().name}”`; setupState(); });
+  B.ready().then(() => { $('resume').hidden = $('startNew').hidden = !B.hasSong(); if (B.hasSong()) $('resume').textContent = `Continue “${B.project().name}”`; setupState(); });
 
   $('bkey').append(...NOTE.map((n, i) => new Option(n, i)));
   $('sound').append(...BEAT.SOUNDS.map((s) => new Option(s[0].toUpperCase() + s.slice(1), s)));
@@ -244,5 +246,5 @@
   });
   $('tabBeat').addEventListener('click', () => { if (!B.recording()) show('beat'); });
   $('tabStudio').addEventListener('click', () => show('studio'));
-  B.onLoad(() => { stopLoop(); draw(); noBeat = false; $('resume').hidden = true; show('setup'); });
+  B.onLoad(() => { stopLoop(); draw(); noBeat = false; $('resume').hidden = $('startNew').hidden = true; show('setup'); });
 })();

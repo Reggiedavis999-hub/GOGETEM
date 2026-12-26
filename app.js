@@ -1046,7 +1046,7 @@
   window.Booth = {
     project: () => project,
     buffers, audio, save, say, addSample, stop, play,
-    isPlaying: () => !!playing, connectMic, loadBeat, removeBeat,
+    isPlaying: () => !!playing, connectMic, loadBeat, removeBeat, newJoint,
     rename: (name) => { project.name = name || 'Untitled'; $('projName').value = project.name; save(); },
     hasSong: () => !!(project.beatName || project.tracks.some((t) => t.clips.length)),
     ready: () => restored,
@@ -1265,15 +1265,16 @@
   }));
   $('backup').addEventListener('click', backup);
   $('openFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f && !take) openProject(f); });
-  $('newProj').addEventListener('click', async () => {
-    if (take || !confirm('Start a new song? Save a project file first if you want to keep this one.')) return;
+  async function newJoint() {
+    if (take || !confirm(`Start a new joint? This clears “${project.name}” off this device. To keep it, tap Cancel, continue it and tap Save first.`)) return;
     halt();
     await idb('readwrite', (s) => s.clear());
     project = freshProject();
     buffers.clear(); tuned.clear(); stored.clear();
     beat = beatBlob = null; playhead = 0; punchIn = punchOut = null; undoStack.length = 0;
-    loaded(); render(); say('New song.');
-  });
+    loaded(); render(); say('New joint. Name it and pick a beat.');
+  }
+  $('newProj').addEventListener('click', newJoint);
   document.addEventListener('keydown', (e) => {
     if (/INPUT|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)) return;
     if (e.code === 'Space') { e.preventDefault(); if (playing || take) stop(); else play(); }
