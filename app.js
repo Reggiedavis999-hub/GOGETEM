@@ -496,16 +496,16 @@
     }
   }
 
-  /* Eight clicks; you say "GO!" on each. Through a speaker the mic hears the clicks by itself. */
+  /* Eight clicks; you clap on each. Through a speaker the mic hears the clicks by itself. */
   async function calibrate() {
     if (busy || take) return;
     halt();
     busy = true;
     try {
-      // echo cancelling would erase the clicks and your voice, so measure with it off
+      // echo cancelling would erase the clicks and claps, so measure with it off
       if ((!stream || project.noPhones) && !(await connectMic(true))) return;
       await audio();
-      say('Get ready: say a sharp "GO!" right on every click. 8 clicks.');
+      say('Get ready: CLAP on every click you hear. 8 clicks.');
       const sr = ctx.sampleRate, gap = 0.8;
       const click = ctx.createBuffer(1, Math.round(sr * 0.012), sr);
       click.getChannelData(0).forEach((_, i, d) => { d[i] = Math.sin((2 * Math.PI * 1500 * i) / sr) * 0.9; });
@@ -532,9 +532,9 @@
       }
       take = null;
       hits.sort((x, y) => x - y);
-      const mid = hits.slice(1, -1);   // drop the earliest and latest hit
+      const mid = hits.slice(1, -1);   // drop the earliest and latest clap
       if (hits.length < 5 || mid[mid.length - 1] - mid[0] > 90) {
-        say('Could not get a clean read. Somewhere quiet, turn it up, hit a sharp "GO!" on each click, and try again.', true);
+        say('Could not get a clean read. Somewhere quiet, turn it up, clap sharp on each click, and try again.', true);
         return;
       }
       project.latency = Math.max(0, Math.min(600, Math.round(mid[Math.floor(mid.length / 2)])));
