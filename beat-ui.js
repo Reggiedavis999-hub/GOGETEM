@@ -159,8 +159,8 @@
   $('setupMake').addEventListener('click', () => { entered = true; $('tabs').hidden = false; show('beat'); });
   $('setupNone').addEventListener('click', () => { B.removeBeat(); noBeat = true; setupState(); });
   $('setupMic').addEventListener('click', () => B.connectMic());
-  $('enter').addEventListener('click', () => show('studio'));
-  $('resume').addEventListener('click', () => show('studio'));
+  $('enter').addEventListener('click', () => { show('studio'); window.studioEntrance(); });
+  $('resume').addEventListener('click', () => { show('studio'); window.studioEntrance(); });
   $('tabSetup').addEventListener('click', () => { if (!B.recording()) show('setup'); });
   show('setup');
   B.ready().then(() => { $('resume').hidden = !B.hasSong(); if (B.hasSong()) $('resume').textContent = `Continue “${B.project().name}”`; setupState(); });

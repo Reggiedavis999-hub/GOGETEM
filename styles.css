@@ -144,3 +144,27 @@ body { padding-bottom:calc(170px + env(safe-area-inset-bottom)); }
 .tip { color:var(--dim); font-size:.8rem; }
 .head .hname button.name { background:none; border:0; box-shadow:none; }
 #status.faded { display:none; }
+
+/* cursor */
+#cursor::before { content:""; position:absolute; top:0; left:-9px; border-left:10px solid transparent; border-right:10px solid transparent; border-top:16px solid #fff; filter:drop-shadow(0 0 4px #2fc4f5); }
+.steps { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; padding:0 8px 8px; }
+.steps button { min-height:40px; padding:2px; font-size:.75rem; }
+/* GOGETDATBIH: extruded metal lettering behind the whole studio */
+#brandBg { position:fixed; inset:0; z-index:-1; pointer-events:none; overflow:hidden; opacity:var(--brand-opacity,.55); display:flex; flex-direction:column; justify-content:space-around; align-items:center; transform:translateY(calc(var(--brand-pos,0) * 1vh)); }
+#brandBg span { font:900 calc(13vw * var(--brand-scale,1))/1 "Avenir Next Condensed","Arial Black",Impact,sans-serif; white-space:nowrap; letter-spacing:.02em; transform:perspective(700px) rotateX(22deg) rotate(-12deg); color:#dfe5f2;
+  text-shadow:0 -1px 0 #fff, 1px 1px 0 #a7aec0, 2px 2px 0 #8b93a6, 3px 3px 0 #737a8d, 4px 4px 0 #5c6375, 5px 5px 0 #474d5d, 6px 6px 0 #343948, 7px 7px 0 #252936, 12px 14px 18px #000, 0 0 calc(50px * var(--brand-glow,.5)) rgba(47,196,245,var(--brand-glow,.5)); }
+#brandBg span:nth-child(2) { color:#f0cf6d; }
+@media (min-width:900px) { #brandBg span { font-size:calc(9vw * var(--brand-scale,1)); } }
+section, .panel, .track { background:linear-gradient(180deg,rgba(22,25,35,.78),rgba(14,16,23,.78)); }
+.daw { background:rgba(7,8,12,.35); }
+.head, #heads > .head { background:rgba(22,25,36,.78); }
+.head.sel { background:rgba(46,52,72,.85); }
+/* LLSIAHLOC!! on the way into the studio; never blocks a tap */
+#entrance { position:fixed; inset:0; z-index:20; display:grid; place-items:center; pointer-events:none; visibility:hidden; }
+#entrance b { font:900 14vw/1 "Avenir Next Condensed","Arial Black",Impact,sans-serif; white-space:nowrap; color:#ffe08a; text-shadow:1px 1px 0 #c89a2a, 2px 2px 0 #a87c1d, 3px 3px 0 #876112, 4px 4px 0 #664808, 5px 5px 0 #463103, 0 0 30px #e8bd45, 0 0 70px #ff3355; }
+#entrance.go { animation:curtain 2.2s ease forwards; }
+#entrance.go b { animation:slam 2.2s cubic-bezier(.2,1.4,.4,1) forwards; }
+@keyframes curtain { 0% { visibility:visible; background:#000e; } 70% { visibility:visible; background:#000c; } 100% { visibility:hidden; background:#0000; } }
+@keyframes slam { 0% { transform:scale(3); opacity:0; } 22% { transform:scale(1); opacity:1; } 75% { transform:scale(1.04); opacity:1; } 100% { transform:scale(1.15); opacity:0; } }
+@media (min-width:900px) { #entrance b { font-size:9vw; } }
+@media (prefers-reduced-motion:reduce) { #entrance.go b { animation:none; } }

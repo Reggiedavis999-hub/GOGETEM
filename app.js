@@ -560,22 +560,48 @@
     return c ? { t, c } : null;
   }
 
+  /* true when a touch or click is meant for the cursor: on the time ruler, or on the line itself */
+  function onCursor(e) {
+    const r = $('timeline').getBoundingClientRect(), x = e.clientX - r.left;
+    if (e.clientY - r.top < RULER) return true;
+    const hit = clipAt(e);
+    return Math.abs(x - (playing ? position() : playhead) * pps) <= 16 && !(hit && hit.c.id === picked);
+  }
+
   function wireTimeline() {
     const canvas = $('timeline');
+    let scrub = null;
+    const scrubTo = (e) => {
+      const r = canvas.getBoundingClientRect(), wrap = $('scroller'), view = wrap.getBoundingClientRect();
+      playhead = Math.max(0, Math.min(span(), (e.clientX - r.left) / pps));
+      // dragging to either edge scrolls the timeline along
+      if (e.clientX > view.right - 24) wrap.scrollLeft += 10;
+      else if (e.clientX < view.left + 24) wrap.scrollLeft -= 10;
+    };
+    const endScrub = () => { const was = scrub; scrub = null; if (was && was.resume) play(); };
     // on touch screens, hold the scroll still only when the finger is on the selected clip
     canvas.addEventListener('touchstart', (e) => {
       const hit = clipAt(e.touches[0]);
-      if (hit && hit.c.id === picked && !take) e.preventDefault();
+      if (!take && ((hit && hit.c.id === picked) || onCursor(e.touches[0]))) e.preventDefault();
     }, { passive: false });
     let down = null;
     canvas.addEventListener('pointerdown', (e) => {
       down = { x: e.clientX, y: e.clientY };
+      if (!take && onCursor(e)) {
+        down = null;
+        scrub = { resume: !!playing };
+        halt();
+        canvas.setPointerCapture(e.pointerId);
+        scrubTo(e);
+        return;
+      }
       const hit = clipAt(e);
       if (!hit || hit.c.id !== picked || take) return;
       drag = { x: e.clientX, start: hit.c.start, span: span(), moved: false };
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (scrub) { scrubTo(e); return; }
       if (!drag) return;
       const hit = findClip(picked), dx = e.clientX - drag.x;
       if (!hit || (!drag.moved && Math.abs(dx) < 4)) return;
@@ -586,6 +612,7 @@
       drag.frame = requestAnimationFrame(drawAll);
     });
     canvas.addEventListener('pointerup', (e) => {
+      if (scrub) { endScrub(); return; }
       const was = drag, at = down;
       drag = down = null;
       if (was && was.moved) { changed(); return; }
@@ -597,6 +624,7 @@
       render();
     });
     canvas.addEventListener('pointercancel', () => {
+      endScrub();
       const was = drag;
       drag = down = null;
       if (was && was.moved) changed();
@@ -614,8 +642,8 @@
     canvas.style.width = `${w}px`; canvas.style.height = `${height}px`;
     const g = canvas.getContext('2d');
     g.scale(dpr, dpr);
-    g.fillStyle = '#07080c'; g.fillRect(0, 0, w, height);
-    for (let i = 0; i <= project.tracks.length; i++) { g.fillStyle = i % 2 ? '#0d0f16' : '#0a0c12'; g.fillRect(0, RULER + i * LANE, w, LANE - 2); }
+    g.fillStyle = 'rgba(7,8,12,.55)'; g.fillRect(0, 0, w, height);
+    for (let i = 0; i <= project.tracks.length; i++) { g.fillStyle = i % 2 ? 'rgba(18,21,31,.45)' : 'rgba(10,12,18,.35)'; g.fillRect(0, RULER + i * LANE, w, LANE - 2); }
     g.fillStyle = '#171a22'; g.fillRect(0, 0, w, RULER);
     g.font = '10px system-ui'; g.textBaseline = 'middle';
     for (let t = 0; t < total; t += 5) {
@@ -1252,6 +1280,7 @@
   });
   window.addEventListener('resize', drawAll);
   wireTimeline();
+  for (const b of document.querySelectorAll('[data-step]')) b.addEventListener('click', () => seekTo((playing ? position() : playhead) + Number(b.dataset.step)));
   for (const b of document.querySelectorAll('[data-nudge]')) b.addEventListener('click', () => nudge(Number(b.dataset.nudge)));
   $('keepFix').addEventListener('click', () => {
     const hit = picked && findClip(picked);
