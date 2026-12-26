@@ -1276,7 +1276,25 @@
   document.addEventListener('keydown', (e) => {
     if (/INPUT|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)) return;
     if (e.code === 'Space') { e.preventDefault(); if (playing || take) stop(); else play(); }
-    if (e.key === 'r' || e.key === 'R') record();
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod && (e.key === 'r' || e.key === 'R')) record();
+    if ($('studioView').hidden) return;
+    if (mod && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); $('undo').click(); }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      seekTo((playing ? position() : playhead) + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 0.1 : 1));
+    }
+    if (e.key === 'Home') { e.preventDefault(); $('rtz').click(); }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && picked && !take) {
+      const hit = findClip(picked);
+      if (!hit) return;
+      e.preventDefault();
+      pushUndo();
+      hit.t.clips = hit.t.clips.filter((c) => c !== hit.c);
+      picked = null;
+      changed();
+      say('Vocal clip removed. Ctrl+Z brings it back.');
+    }
   });
   window.addEventListener('resize', drawAll);
   wireTimeline();

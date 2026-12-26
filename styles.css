@@ -168,3 +168,26 @@ section, .panel, .track { background:linear-gradient(180deg,rgba(22,25,35,.78),r
 @keyframes slam { 0% { transform:scale(3); opacity:0; } 22% { transform:scale(1); opacity:1; } 75% { transform:scale(1.04); opacity:1; } 100% { transform:scale(1.15); opacity:0; } }
 @media (min-width:900px) { #entrance b { font-size:9vw; } }
 @media (prefers-reduced-motion:reduce) { #entrance.go b { animation:none; } }
+
+/* ========== laptop and desktop: full-width studio ========== */
+.keys { display:none; }
+@media (min-width:1000px) {
+  header, main { max-width:none; padding:8px 14px; }
+  #setupView, #beatView { max-width:1100px; margin:0 auto; }
+  #studioView:not([hidden]) { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; align-items:start; }
+  .daw { grid-column:1 / -1; margin:0 0 10px; }
+  #trackPanel { grid-column:1; grid-row:span 4; }
+  #studioView > details { grid-column:2; }
+  .dawhead { grid-template-columns:auto minmax(200px,420px) 1fr; padding:6px 12px; }
+  #time { justify-self:end; }
+  .tools { padding:6px 8px; }
+  .tools button, .tools .file { flex-direction:row; min-height:40px; font-size:.68rem; gap:6px; }
+  .steps { max-width:520px; margin:0 auto; }
+  .nudges { max-width:520px; }
+  .dock { padding-top:6px; padding-bottom:6px; }
+  .dock .rec { width:62px; height:62px; }
+  .dock button { height:46px; }
+  body { padding-bottom:110px; }
+  #status { bottom:90px; }
+  .keys { display:block; grid-column:1 / -1; color:var(--dim); font-size:.75rem; margin:0 0 8px; }
+}
