@@ -438,7 +438,9 @@
     buffers.set(id, { data, sr });
     pushUndo();
     track.clips = DSP.cutRegion(track.clips, tk.recFrom, tk.recFrom + dur, uid);
-    track.clips.push({ id: uid(), buf: id, start: tk.recFrom, offset: 0, dur });
+    const clipId = uid();
+    track.clips.push({ id: clipId, buf: id, start: tk.recFrom, offset: 0, dur, lat: Math.round(lat * 1000) });
+    picked = clipId; selected = track.id;
     track.takes.push({ id: uid(), buf: id, start: tk.recFrom, dur });
     playhead = tk.recFrom;
     let peak = 0;
@@ -496,7 +498,102 @@
   const RULER = 30, LANE = 128;
   let pps = 18, selected = null, analyser = null;
 
-  const span = () => Math.max(songLength(), 30);
+  let picked = null, drag = null;   // picked = id of the selected vocal clip
+  const span = () => (drag && drag.span) || Math.max(songLength() + 10, 30);
+
+  function findClip(id) {
+    for (const t of project.tracks) {
+      const c = t.clips.find((k) => k.id === id);
+      if (c) return { t, c };
+    }
+    return null;
+  }
+
+  function moveClip({ t, c }, start) {
+    // a late take at the very start must still move earlier, so a clip may hang off the front
+    const next = Math.max(0.2 - c.dur, start), delta = next - c.start;
+    c.start = next;
+    c.shift = (c.shift || 0) + delta;
+    // keep the take list lined up when this is the only piece of that take
+    if (t.clips.filter((k) => k.buf === c.buf).length === 1) {
+      for (const tk of t.takes) if (tk.buf === c.buf) tk.start = c.start - c.offset;
+    }
+  }
+
+  function showClipBar() {
+    const hit = picked && findClip(picked);
+    $('clipBar').hidden = !hit;
+    if (!hit) { picked = null; return; }
+    const ms = Math.round((hit.c.shift || 0) * 1000);
+    $('clipInfo').textContent = `${hit.t.name}: starts ${fmt(Math.max(0, hit.c.start))}${ms ? `, moved ${Math.abs(ms)} ms ${ms < 0 ? 'earlier' : 'later'}` : ''}. Drag it or nudge it.`;
+    $('keepFix').hidden = !ms || Math.abs(ms) > 600;
+  }
+
+  function changed() {
+    render(); save();
+    if (playing && !take) { playhead = position(); halt(); play(); }
+  }
+
+  function nudge(ms) {
+    const hit = picked && findClip(picked);
+    if (take || !hit) return;
+    pushUndo();
+    moveClip(hit, hit.c.start + ms / 1000);
+    changed();
+  }
+
+  /* the clip under a finger or mouse, if any */
+  function clipAt(e) {
+    const r = $('timeline').getBoundingClientRect();
+    const time = (e.clientX - r.left) / pps;
+    const t = project.tracks[Math.floor((e.clientY - r.top - RULER) / LANE) - 1];
+    if (!t || e.clientY - r.top < RULER) return null;
+    const c = [...t.clips].reverse().find((k) => time >= k.start && time <= k.start + k.dur);
+    return c ? { t, c } : null;
+  }
+
+  function wireTimeline() {
+    const canvas = $('timeline');
+    // on touch screens, hold the scroll still only when the finger is on the selected clip
+    canvas.addEventListener('touchstart', (e) => {
+      const hit = clipAt(e.touches[0]);
+      if (hit && hit.c.id === picked && !take) e.preventDefault();
+    }, { passive: false });
+    let down = null;
+    canvas.addEventListener('pointerdown', (e) => {
+      down = { x: e.clientX, y: e.clientY };
+      const hit = clipAt(e);
+      if (!hit || hit.c.id !== picked || take) return;
+      drag = { x: e.clientX, start: hit.c.start, span: span(), moved: false };
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const hit = findClip(picked), dx = e.clientX - drag.x;
+      if (!hit || (!drag.moved && Math.abs(dx) < 4)) return;
+      if (!drag.moved) { pushUndo(); drag.moved = true; }
+      moveClip(hit, Math.min(drag.start + dx / pps, drag.span - 0.5));
+      showClipBar();
+      cancelAnimationFrame(drag.frame);
+      drag.frame = requestAnimationFrame(drawAll);
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      const was = drag, at = down;
+      drag = down = null;
+      if (was && was.moved) { changed(); return; }
+      if (!at || Math.hypot(e.clientX - at.x, e.clientY - at.y) > 8) return;
+      const hit = clipAt(e);
+      if (hit) { picked = hit.c.id; selected = hit.t.id; render(); return; }
+      picked = null;
+      seekFromClick(e);
+      render();
+    });
+    canvas.addEventListener('pointercancel', () => {
+      const was = drag;
+      drag = down = null;
+      if (was && was.moved) changed();
+    });
+  }
 
   function drawAll() {
     const wrap = $('scroller');
@@ -530,6 +627,7 @@
           const size = Math.max(1, Math.min(1, peak) * (hh - 8));
           g.fillRect(x, mid - size / 2, 1, size);
         }
+        if (p.id && p.id === picked) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(x0 + 1, top + 1, Math.max(2, x1 - x0 - 2), hh - 2); }
       }
     };
     lane(0, beat ? [{ start: 0, offset: 0, dur: beat.duration, data: beat.getChannelData(0), sr: beat.sampleRate }] : [], '#38b6e0');
@@ -686,7 +784,7 @@
       return b;
     };
     const rows = t.takes.map((tk, i) => el('div', { className: 'row take' },
-      el('span', { textContent: `Take ${i + 1} · ${fmt(tk.start)}–${fmt(tk.start + tk.dur)}` }),
+      el('span', { textContent: `Take ${i + 1} · ${fmt(Math.max(0, tk.start))}–${fmt(tk.start + tk.dur)}` }),
       button('▶ Hear', () => auditionTake(tk)),
       button('Use all', () => useTake(t, tk, false)),
       button('Use IN–OUT', () => useTake(t, tk, true))));
@@ -749,6 +847,7 @@
       : punchOut === null ? `IN at ${fmt(punchIn)}. Now set OUT.`
         : `On: replaces ${fmt(punchIn)} to ${fmt(punchOut)} on the armed track.`;
     $('delBeat').hidden = !project.beatName;
+    showClipBar();
     drawAll();
   }
 
@@ -761,7 +860,7 @@
   }
 
   function seekFromClick(e) {
-    const r = e.currentTarget.getBoundingClientRect();
+    const r = $('timeline').getBoundingClientRect();
     seekTo((e.clientX - r.left) / pps);
   }
 
@@ -1116,7 +1215,17 @@
     if (e.key === 'r' || e.key === 'R') record();
   });
   window.addEventListener('resize', drawAll);
-  $('timeline').addEventListener('click', seekFromClick);
+  wireTimeline();
+  for (const b of document.querySelectorAll('[data-nudge]')) b.addEventListener('click', () => nudge(Number(b.dataset.nudge)));
+  $('keepFix').addEventListener('click', () => {
+    const hit = picked && findClip(picked);
+    if (!hit) return;
+    const base = hit.c.lat ?? project.latency;
+    project.latency = Math.max(0, Math.min(600, Math.round(base - (hit.c.shift || 0) * 1000)));
+    $('latency').value = project.latency;
+    save();
+    say(`Next takes will use a ${project.latency} ms timing fix.`);
+  });
   $('delBeat').addEventListener('click', () => { removeBeat(); say('Beat deleted. Tap Undo to bring it back.'); });
   $('monBtn').addEventListener('click', () => {
     $('monitor').checked = !$('monitor').checked;

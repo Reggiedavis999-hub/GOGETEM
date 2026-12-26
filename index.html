@@ -108,6 +108,16 @@
           <button id="devices">Devices</button>
         </div>
         <input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Playhead">
+        <div id="clipBar" hidden>
+          <span id="clipInfo"></span>
+          <div class="nudges">
+            <button data-nudge="-100">◀◀ 100</button>
+            <button data-nudge="-10">◀ 10</button>
+            <button data-nudge="10">10 ▶</button>
+            <button data-nudge="100">100 ▶▶</button>
+          </div>
+          <button id="keepFix" class="gold">Use this fix on my next takes</button>
+        </div>
         <div class="arrange">
           <div id="heads">
             <div class="ruler-gap"></div>

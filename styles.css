@@ -98,3 +98,6 @@ body.recording .tools .rec { background:var(--hot); }
 .head button.del { border-color:var(--hot); color:#ff8c9a; }
 .hbtns { gap:3px; }
 .head .hbtns button { padding:2px 4px; min-width:26px; }
+#clipBar { padding:6px 8px; background:#16161b; display:grid; gap:6px; font-size:.75rem; }
+.nudges { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; }
+.nudges button { min-height:44px; padding:2px; font-size:.75rem; }
