@@ -22,9 +22,10 @@
   </header>
 
   <main>
+    <button id="back" type="button" hidden>← Back</button>
     <nav class="row" id="tabs" aria-label="Screens" hidden>
       <button id="tabBeat" aria-pressed="false">1. Make beat</button>
-      <button id="tabStudio" aria-pressed="true">2. Studio</button>
+      <button id="tabStudio" aria-pressed="true">2. Yo</button>
       <button id="tabSetup">Setup</button>
     </nav>
 
@@ -41,11 +42,12 @@
           <button id="setupNone">No beat</button>
         </div>
         <p id="setupBeatInfo">No beat picked yet.</p>
+        <div class="row"><button id="setupPlay" hidden>▶ Hear the beat</button><button id="setupTest">🔊 Test sound</button></div>
         <h3>3. Check your mic</h3>
         <div class="row"><button id="setupMic">Connect mic</button><button id="setupNoPh" aria-pressed="false">No headphones</button></div>
         <p class="tip">Wired headphones keep the beat out of your vocals. No headphones? Turn that switch on.</p>
         <meter id="setupMeter" min="0" max="1" value="0" aria-label="Mic level"></meter>
-        <button id="enter" class="gold big" disabled>Enter the studio</button>
+        <button id="enter" class="gold big" disabled>Enter the yo</button>
       </section>
     </div>
 
@@ -89,11 +91,11 @@
     <div id="studioView" hidden>
       <div class="daw">
         <div class="dawhead">
-          <strong>GoGetThatBitch<small>STUDIO</small></strong>
+          <strong>GoGetThatBitch<small>YO</small></strong>
           <div class="io"><span>IN</span><meter id="inMeter" min="0" max="1" value="0" aria-label="Input level"></meter><span>OUT</span><meter id="outMeter" min="0" max="1" value="0" aria-label="Output level"></meter></div>
           <output id="time">0:00.0</output>
         </div>
-        <div class="tools" role="toolbar" aria-label="Studio tools">
+        <div class="tools" role="toolbar" aria-label="Yo tools">
           <button id="monBtn" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3M4 14h4v6H4zM16 14h4v6h-4z"/></svg>Monitor</button>
           <button id="noPhBtn" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6M19.5 6a8 8 0 0 1 0 12"/></svg>No phones</button>
           <button id="setIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H5v16h4M11 12h9M15 8l-4 4 4 4"/></svg>Set in</button>

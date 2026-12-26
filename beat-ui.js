@@ -124,17 +124,29 @@
     $('loopBtn').textContent = '▶ Loop pattern';
   }
 
-  let entered = false, noBeat = false;
+  let entered = false, noBeat = false, view = null;
+
+  const hearLabel = () => { $('setupPlay').textContent = B.isPlaying() ? '■ Stop beat' : '▶ Hear the beat'; };
+  const loopSafely = () => startLoop().catch((err) => B.say(`No sound: ${err.message}`, true));
 
   function setupState() {
     const name = B.project().beatName;
     $('setupBeatInfo').textContent = name ? `Beat ready: ${name}` : noBeat ? 'Recording with no beat.' : 'No beat picked yet.';
     $('enter').disabled = !(name || noBeat);
+    $('setupPlay').hidden = !name;
+    hearLabel();
   }
 
-  function show(which) {
+  /* fromHistory: the browser's Back or Forward got us here, so do not add another entry */
+  function show(which, fromHistory) {
+    const came = view;
+    view = which;
+    if (came === null) history.replaceState({ view: which }, '');
+    else if (!fromHistory && came !== which) history.pushState({ view: which }, '');
     if (which === 'beat') B.stop(); else stopLoop();
     if (which === 'setup') B.stop();
+    // the preview from setup must not carry on into the yo, where recording starts at the cursor
+    if (came === 'setup' && which !== 'setup') B.stop().then(() => $('rtz').click());
     if (which === 'studio') entered = true;
     $('setupView').hidden = which !== 'setup';
     $('beatView').hidden = which !== 'beat';
@@ -146,21 +158,46 @@
     if (which === 'setup') { $('setupName').value = B.project().name === 'Untitled' ? '' : B.project().name; setupState(); }
     ($('projName').closest('label') || $('projName')).hidden = which === 'setup';
     document.querySelector('header').hidden = which === 'studio';
+    $('back').hidden = which === 'setup';
     window.scrollTo(0, 0);
+    if (which === 'studio' && came !== 'studio') window.studioEntrance();
+    if (which === 'beat' && came !== 'beat') loopSafely();
   }
 
   $('setupName').addEventListener('change', (e) => B.rename(e.target.value.trim()));
   $('setupBeat').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     e.target.value = '';
-    if (await B.loadBeat(file)) noBeat = false;
+    const ok = await B.loadBeat(file);
+    if (ok) noBeat = false;
     setupState();
+    if (ok) { await B.play(); hearLabel(); }
   });
+  $('setupPlay').addEventListener('click', async () => {
+    if (B.isPlaying()) await B.stop(); else await B.play();
+    hearLabel();
+  });
+  $('setupTest').addEventListener('click', async () => {
+    try {
+      const ctx = await B.audio();
+      [440, 554, 659].forEach((hz, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain(), at = ctx.currentTime + i * 0.25;
+        o.frequency.value = hz;
+        g.gain.setValueAtTime(0.4, at);
+        g.gain.exponentialRampToValueAtTime(0.001, at + 0.22);
+        o.connect(g).connect(ctx.destination);
+        o.start(at); o.stop(at + 0.25);
+      });
+      B.say('You should hear three notes. If not, check the volume and which speaker or headphones your device is using.');
+    } catch (err) { B.say(`No sound: ${err.message}`, true); }
+  });
+  $('back').addEventListener('click', () => history.back());
+  window.addEventListener('popstate', (e) => { if (e.state && e.state.view) show(e.state.view, true); });
   $('setupMake').addEventListener('click', () => { entered = true; $('tabs').hidden = false; show('beat'); });
   $('setupNone').addEventListener('click', () => { B.removeBeat(); noBeat = true; setupState(); });
   $('setupMic').addEventListener('click', () => B.connectMic());
-  $('enter').addEventListener('click', () => { show('studio'); window.studioEntrance(); });
-  $('resume').addEventListener('click', () => { show('studio'); window.studioEntrance(); });
+  $('enter').addEventListener('click', () => show('studio'));
+  $('resume').addEventListener('click', () => show('studio'));
   $('tabSetup').addEventListener('click', () => { if (!B.recording()) show('setup'); });
   show('setup');
   B.ready().then(() => { $('resume').hidden = !B.hasSong(); if (B.hasSong()) $('resume').textContent = `Continue “${B.project().name}”`; setupState(); });

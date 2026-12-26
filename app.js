@@ -1045,7 +1045,8 @@
 
   window.Booth = {
     project: () => project,
-    buffers, audio, save, say, addSample, stop, connectMic, loadBeat, removeBeat,
+    buffers, audio, save, say, addSample, stop, play,
+    isPlaying: () => !!playing, connectMic, loadBeat, removeBeat,
     rename: (name) => { project.name = name || 'Untitled'; $('projName').value = project.name; save(); },
     hasSong: () => !!(project.beatName || project.tracks.some((t) => t.clips.length)),
     ready: () => restored,
