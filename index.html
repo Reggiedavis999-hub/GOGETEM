@@ -40,7 +40,8 @@
         </div>
         <p id="setupBeatInfo">No beat picked yet.</p>
         <h3>3. Check your mic</h3>
-        <div class="row"><button id="setupMic">Connect mic</button></div>
+        <div class="row"><button id="setupMic">Connect mic</button><button id="setupNoPh" aria-pressed="false">No headphones</button></div>
+        <p class="tip">Wired headphones keep the beat out of your vocals. No headphones? Turn that switch on.</p>
         <meter id="setupMeter" min="0" max="1" value="0" aria-label="Mic level"></meter>
         <button id="enter" class="gold big" disabled>Enter the studio</button>
       </section>
@@ -86,26 +87,23 @@
     <div id="studioView" hidden>
       <div class="daw">
         <div class="dawhead">
-          <strong>GOGETEM STUDIO</strong>
+          <strong>GOGETEM<small>STUDIO</small></strong>
           <div class="io"><span>IN</span><meter id="inMeter" min="0" max="1" value="0" aria-label="Input level"></meter><span>OUT</span><meter id="outMeter" min="0" max="1" value="0" aria-label="Output level"></meter></div>
           <output id="time">0:00.0</output>
         </div>
-        <div class="tools" role="toolbar" aria-label="Studio">
-          <button id="rtz" aria-label="Back to start">|&lt;</button>
-          <button id="play">▶ Play</button>
-          <button id="rec" class="rec">● Record</button>
-          <button id="stop">■ Stop</button>
-          <button id="monBtn" aria-pressed="false">Monitor</button>
-          <button id="setIn">Set in</button>
-          <button id="setOut">Set out</button>
-          <button id="clearPunch">Clear</button>
-          <label class="file">Load beat<input type="file" id="beatFile" accept="audio/*,.wav,.mp3,.m4a,.aiff,.flac"></label>
-          <button id="addTrack">+ Track</button>
-          <button id="undo">↶ Undo</button>
-          <label class="file">Open<input type="file" id="openFile" accept=".booth"></label>
-          <button id="backup">Save</button>
-          <button id="exportMix">Export</button>
-          <button id="devices">Devices</button>
+        <div class="tools" role="toolbar" aria-label="Studio tools">
+          <button id="monBtn" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3M4 14h4v6H4zM16 14h4v6h-4z"/></svg>Monitor</button>
+          <button id="noPhBtn" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6M19.5 6a8 8 0 0 1 0 12"/></svg>No phones</button>
+          <button id="setIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H5v16h4M11 12h9M15 8l-4 4 4 4"/></svg>Set in</button>
+          <button id="setOut"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M4 12h9M9 8l4 4-4 4"/></svg>Set out</button>
+          <button id="clearPunch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Clear</button>
+          <button id="addTrack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Track</button>
+          <label class="file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg>Beat<input type="file" id="beatFile" accept="audio/*,.wav,.mp3,.m4a,.aiff,.flac"></label>
+          <button id="undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg>Undo</button>
+          <label class="file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>Open<input type="file" id="openFile" accept=".booth"></label>
+          <button id="backup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12l3 3v13H4V4zM8 4v6h8V4M8 20v-6h8v6"/></svg>Save</button>
+          <button id="exportMix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 14v6h14v-6"/></svg>Export</button>
+          <button id="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4M8 21h8"/></svg>Devices</button>
         </div>
         <input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Playhead">
         <div id="clipBar" hidden>
@@ -132,6 +130,12 @@
             <div id="lanes"><canvas id="timeline" aria-label="Timeline. Tap to move the playhead."></canvas><div id="cursor"></div></div>
           </div>
         </div>
+      </div>
+      <div class="dock" role="group" aria-label="Transport">
+        <button id="rtz" aria-label="Back to start">⏮</button>
+        <button id="play">▶ Play</button>
+        <button id="rec" class="rec">● REC</button>
+        <button id="stop">■ Stop</button>
       </div>
       <div id="trackPanel"></div>
       <details class="panel"><summary>Mic setup</summary>

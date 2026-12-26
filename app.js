@@ -29,6 +29,10 @@
   const say = (msg, isError) => {
     $('status').textContent = msg;
     $('status').classList.toggle('error', !!isError);
+    $('status').classList.remove('faded');
+    clearTimeout(say.timer);
+    // ordinary messages get out of the way; problems stay put
+    if (!isError) say.timer = setTimeout(() => $('status').classList.add('faded'), 6000);
   };
   const fmt = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
@@ -51,7 +55,7 @@
     try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (err) { /* not supported */ }
   }
 
-  async function connectMic() {
+  async function connectMic(raw) {
     if (!window.isSecureContext || !navigator.mediaDevices) {
       say('The mic needs a secure address (https:// or localhost). Opening the file directly will not work.', true);
       return false;
@@ -64,7 +68,8 @@
       stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           deviceId: id ? { exact: id } : undefined,
-          echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+          echoCancellation: !!project.noPhones && raw !== true,
+          noiseSuppression: !!project.noPhones && raw !== true, autoGainControl: false,
           channelCount: { ideal: 2 }
         }
       });
@@ -220,7 +225,7 @@
       const g = playing.graphs.get(t.id);
       if (g) applyMix(g, t);
     }
-    if (playing.beatGain) playing.beatGain.gain.value = project.beatVol;
+    if (playing.beatGain) playing.beatGain.gain.value = beatLevel();
   }
 
   /* ---------- pitch correction ---------- */
@@ -297,6 +302,9 @@
     return len;
   }
 
+  // without headphones the beat plays quieter while you record, so less of it reaches the mic
+  const beatLevel = () => project.beatVol * (take && project.noPhones ? 0.45 : 1);
+
   function startSources(from) {
     const master = buildMaster(ctx);
     analyser = ctx.createAnalyser();
@@ -313,7 +321,7 @@
     };
     if (beat) {
       state.beatGain = ctx.createGain();
-      state.beatGain.gain.value = project.beatVol;
+      state.beatGain.gain.value = beatLevel();
       state.beatGain.connect(master.input);
       launch(beat, state.beatGain);
     }
@@ -606,7 +614,9 @@
     canvas.style.width = `${w}px`; canvas.style.height = `${height}px`;
     const g = canvas.getContext('2d');
     g.scale(dpr, dpr);
-    g.fillStyle = '#08080a'; g.fillRect(0, 0, w, height);
+    g.fillStyle = '#07080c'; g.fillRect(0, 0, w, height);
+    for (let i = 0; i <= project.tracks.length; i++) { g.fillStyle = i % 2 ? '#0d0f16' : '#0a0c12'; g.fillRect(0, RULER + i * LANE, w, LANE - 2); }
+    g.fillStyle = '#171a22'; g.fillRect(0, 0, w, RULER);
     g.font = '10px system-ui'; g.textBaseline = 'middle';
     for (let t = 0; t < total; t += 5) {
       g.fillStyle = '#2b2b33'; g.fillRect(Math.round(t * pps), 0, 1, height);
@@ -616,8 +626,14 @@
       const top = RULER + i * LANE + 6, hh = LANE - 16, mid = top + hh / 2;
       for (const p of pieces) {
         const x0 = Math.floor(p.start * pps), x1 = Math.ceil((p.start + p.dur) * pps);
-        g.fillStyle = '#1b1b21'; g.fillRect(x0, top, x1 - x0, hh);
-        g.fillStyle = color;
+        const body = g.createLinearGradient(0, top, 0, top + hh);
+        body.addColorStop(0, color + '55'); body.addColorStop(1, color + '14');
+        g.fillStyle = body; g.fillRect(x0, top, x1 - x0, hh);
+        g.fillStyle = color; g.fillRect(x0, top, x1 - x0, 3);
+        g.strokeStyle = color + '99'; g.lineWidth = 1; g.strokeRect(x0 + 0.5, top + 0.5, x1 - x0 - 1, hh - 1);
+        const wave = g.createLinearGradient(0, top, 0, top + hh);
+        wave.addColorStop(0, color); wave.addColorStop(0.5, '#ffffff'); wave.addColorStop(1, color);
+        g.fillStyle = wave;
         for (let x = x0; x < x1; x++) {
           const t = x / pps - p.start;
           const from = Math.max(0, Math.floor((p.offset + t) * p.sr));
@@ -630,8 +646,8 @@
         if (p.id && p.id === picked) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(x0 + 1, top + 1, Math.max(2, x1 - x0 - 2), hh - 2); }
       }
     };
-    lane(0, beat ? [{ start: 0, offset: 0, dur: beat.duration, data: beat.getChannelData(0), sr: beat.sampleRate }] : [], '#38b6e0');
-    project.tracks.forEach((t, i) => lane(i + 1, t.clips.map((c) => ({ ...c, ...buffers.get(c.buf) })), '#d4af37'));
+    lane(0, beat ? [{ start: 0, offset: 0, dur: beat.duration, data: beat.getChannelData(0), sr: beat.sampleRate }] : [], '#2fc4f5');
+    project.tracks.forEach((t, i) => lane(i + 1, t.clips.map((c) => ({ ...c, ...buffers.get(c.buf) })), '#e8bd45'));
     if (punchIn !== null) {
       g.fillStyle = 'rgba(210,40,63,.25)';
       g.fillRect(punchIn * pps, 0, Math.max(2, ((punchOut ?? punchIn) - punchIn) * pps), height);
@@ -647,6 +663,10 @@
     if (!project.tracks.some((x) => x.id === project.armed)) project.armed = project.tracks[0].id;
     render(); save();
     say(`Deleted ${t.name}. Tap Undo to bring it back.`);
+  }
+
+  function showNoPhones() {
+    for (const id of ['noPhBtn', 'setupNoPh']) $(id).setAttribute('aria-pressed', String(!!project.noPhones));
   }
 
   function headCard(t) {
@@ -847,6 +867,7 @@
       : punchOut === null ? `IN at ${fmt(punchIn)}. Now set OUT.`
         : `On: replaces ${fmt(punchIn)} to ${fmt(punchOut)} on the armed track.`;
     $('delBeat').hidden = !project.beatName;
+    showNoPhones();
     showClipBar();
     drawAll();
   }
@@ -1145,14 +1166,29 @@
   }
 
   /* ---------- wiring ---------- */
-  $('connect').addEventListener('click', connectMic);
+  $('connect').addEventListener('click', () => connectMic());
   if (navigator.mediaDevices) navigator.mediaDevices.addEventListener('devicechange', micsChanged);
   $('device').addEventListener('change', () => { if (stream && !take) connectMic(); });
   $('channel').addEventListener('change', () => { if (capture) capture.port.postMessage({ channel: $('channel').value }); });
   $('monitor').addEventListener('change', setMonitor);
   $('latency').addEventListener('change', (e) => { project.latency = Math.max(0, Math.min(600, Number(e.target.value) || 0)); save(); });
   $('preroll').addEventListener('change', (e) => { project.preroll = Math.max(0, Math.min(10, Number(e.target.value) || 0)); save(); });
-  $('calibrate').addEventListener('click', calibrate);
+  $('calibrate').addEventListener('click', async () => {
+    // echo cancelling would erase the timing clicks, so measure with it off
+    if (project.noPhones && !(await connectMic(true))) return;
+    await calibrate();
+    if (project.noPhones) await connectMic();
+  });
+  for (const id of ['noPhBtn', 'setupNoPh']) {
+    $(id).addEventListener('click', async () => {
+      if (take || busy) return;
+      project.noPhones = !project.noPhones;
+      if (project.noPhones && $('monitor').checked) $('monitor').click();
+      showNoPhones(); save();
+      if (stream) await connectMic();
+      say(project.noPhones ? 'No-headphones mode ON. The beat drops while you record and the phone filters it out of the mic. Headphones still sound better.' : 'Headphones mode. Full vocal quality.');
+    });
+  }
   $('projName').addEventListener('change', (e) => { project.name = e.target.value || 'Untitled'; save(); });
   $('beatFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; loadBeat(f); });
   $('beatVol').addEventListener('input', (e) => { project.beatVol = Number(e.target.value); refreshLive(); });
