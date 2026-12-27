@@ -323,7 +323,7 @@
     analyser = ctx.createAnalyser();
     master.out.connect(analyser);
     const t0 = ctx.currentTime + 0.12;
-    const state = { t0, from, master, sources: [], graphs: new Map(), beatGain: null };
+    const state = { t0, from, master, sources: [], voices: new Map(), graphs: new Map(), beatGain: null };
     const launch = (buffer, dest) => {
       if (from >= buffer.duration) return;
       const s = ctx.createBufferSource();
@@ -331,6 +331,7 @@
       s.connect(dest);
       s.start(t0, from);
       state.sources.push(s);
+      return s;
     };
     if (beat) {
       state.beatGain = ctx.createGain();
@@ -346,7 +347,7 @@
       gate.connect(g.trim);
       g.gate = gate;
       const buf = renderTrack(ctx, t);
-      if (buf) launch(buf, gate);
+      if (buf) state.voices.set(t.id, launch(buf, gate));
     }
     return state;
   }
@@ -358,6 +359,27 @@
     playing.master.verb.disconnect();
     playing.master.delay.disconnect();
     playing = null;
+  }
+
+  /* Re-lay the vocals against the running beat, without stopping anything else. */
+  function retrack() {
+    if (!playing || take) return;
+    for (const t of project.tracks) {
+      const g = playing.graphs.get(t.id);
+      if (!g) continue;
+      const buf = renderTrack(ctx, t);
+      const when = Math.max(ctx.currentTime + 0.05, playing.t0), from = playing.from + (when - playing.t0);
+      const old = playing.voices.get(t.id);
+      if (old) { try { old.stop(when); } catch (e) { /* already ended */ } }
+      playing.voices.delete(t.id);
+      if (!buf || from >= buf.duration) continue;
+      const s = ctx.createBufferSource();
+      s.buffer = buf;
+      s.connect(g.gate);
+      s.start(when, Math.max(0, from));
+      playing.sources.push(s);
+      playing.voices.set(t.id, s);
+    }
   }
 
   const position = () => (playing ? playing.from + Math.max(0, ctx.currentTime - playing.t0) : playhead);
@@ -381,6 +403,7 @@
 
   async function record() {
     if (busy || take) return;
+    setLoop(null);
     busy = true;
     try {
       if (!stream && !(await connectMic())) return;
@@ -418,6 +441,7 @@
 
   async function stop() {
     if (!take) {
+      setLoop(null);
       if (playing) playhead = position();
       halt();
       return;
@@ -554,8 +578,33 @@
   const RULER = 30, LANE = 128;
   let pps = 18, selected = null, analyser = null;
 
+  let zoom = 1, pinch = null, loopRange = null;
   let picked = null, drag = null;   // picked = id of the selected vocal clip
   const span = () => (drag && drag.span) || Math.max(songLength() + 10, 30);
+  const lanesLeft = () => $('lanes').getBoundingClientRect().left;   // screen x of time 0
+  const fitPps = () => { const total = span(); return Math.max($('scroller').clientWidth / total, Math.min(18, 3600 / total)); };
+
+  /* anchorX: the screen position that should stay put while zooming (default: the cursor or the middle) */
+  function setZoom(next, anchorX, anchorTime) {
+    const wrap = $('scroller');
+    if (!wrap.clientWidth) return;
+    const view = wrap.getBoundingClientRect();
+    if (anchorX === undefined) {
+      const at = (playing ? position() : playhead) * pps - wrap.scrollLeft;
+      anchorX = view.left + (at >= 0 && at <= wrap.clientWidth ? at : wrap.clientWidth / 2);
+    }
+    const t = anchorTime ?? (anchorX - lanesLeft()) / pps;
+    zoom = Math.max(1, Math.min(400 / fitPps(), next));
+    drawAll();
+    wrap.scrollLeft = t * pps - (anchorX - view.left);
+    drawAll();
+  }
+
+  function setLoop(range) {
+    loopRange = range;
+    $('loopClip').setAttribute('aria-pressed', String(!!range));
+    $('loopClip').textContent = range ? '🔁 Looping this part · tap to stop' : '🔁 Loop this part while I move it';
+  }
 
   function findClip(id) {
     for (const t of project.tracks) {
@@ -587,7 +636,7 @@
 
   function changed() {
     render(); save();
-    if (playing && !take) { playhead = position(); halt(); play(); }
+    retrack();
   }
 
   function nudge(ms) {
@@ -601,7 +650,7 @@
   /* the clip under a finger or mouse, if any */
   function clipAt(e) {
     const r = $('timeline').getBoundingClientRect();
-    const time = (e.clientX - r.left) / pps;
+    const time = (e.clientX - lanesLeft()) / pps;
     const t = project.tracks[Math.floor((e.clientY - r.top - RULER) / LANE) - 1];
     if (!t || e.clientY - r.top < RULER) return null;
     const c = [...t.clips].reverse().find((k) => time >= k.start && time <= k.start + k.dur);
@@ -610,7 +659,7 @@
 
   /* true when a touch or click is meant for the cursor: on the time ruler, or on the line itself */
   function onCursor(e) {
-    const r = $('timeline').getBoundingClientRect(), x = e.clientX - r.left;
+    const r = $('timeline').getBoundingClientRect(), x = e.clientX - lanesLeft();
     if (e.clientY - r.top < RULER) return true;
     const hit = clipAt(e);
     return Math.abs(x - (playing ? position() : playhead) * pps) <= 16 && !(hit && hit.c.id === picked);
@@ -620,20 +669,46 @@
     const canvas = $('timeline');
     let scrub = null;
     const scrubTo = (e) => {
-      const r = canvas.getBoundingClientRect(), wrap = $('scroller'), view = wrap.getBoundingClientRect();
-      playhead = Math.max(0, Math.min(span(), (e.clientX - r.left) / pps));
+      const wrap = $('scroller'), view = wrap.getBoundingClientRect();
+      playhead = Math.max(0, Math.min(span(), (e.clientX - lanesLeft()) / pps));
       // dragging to either edge scrolls the timeline along
       if (e.clientX > view.right - 24) wrap.scrollLeft += 10;
       else if (e.clientX < view.left + 24) wrap.scrollLeft -= 10;
     };
     const endScrub = () => { const was = scrub; scrub = null; if (was && was.resume) play(); };
     // on touch screens, hold the scroll still only when the finger is on the selected clip
+    const spread = (e) => Math.max(20, Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY));
+    const middle = (e) => (e.touches[0].clientX + e.touches[1].clientX) / 2;
     canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        // the first finger may already be moving a clip or the cursor: finish that first
+        if (drag && drag.moved) changed();
+        drag = down = null;
+        endScrub();
+        pinch = { dist: spread(e), zoom, time: (middle(e) - lanesLeft()) / pps };
+        return;
+      }
       const hit = clipAt(e.touches[0]);
       if (!take && ((hit && hit.c.id === picked) || onCursor(e.touches[0]))) e.preventDefault();
     }, { passive: false });
+    canvas.addEventListener('touchmove', (e) => {
+      if (!pinch || e.touches.length < 2) return;
+      e.preventDefault();
+      setZoom(pinch.zoom * spread(e) / pinch.dist, middle(e), pinch.time);
+    }, { passive: false });
+    for (const type of ['touchend', 'touchcancel']) canvas.addEventListener(type, (e) => { if (e.touches.length === 0) pinch = null; });
+    canvas.addEventListener('gesturestart', (e) => e.preventDefault());   // no page zoom on iPhone
+    $('scroller').addEventListener('wheel', (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      setZoom(zoom * Math.exp(-e.deltaY / 200), e.clientX);
+    }, { passive: false });
+    let scrollFrame = 0;
+    $('scroller').addEventListener('scroll', () => { cancelAnimationFrame(scrollFrame); scrollFrame = requestAnimationFrame(drawAll); });
     let down = null;
     canvas.addEventListener('pointerdown', (e) => {
+      if (pinch || !e.isPrimary) return;
       down = { x: e.clientX, y: e.clientY };
       if (!take && onCursor(e)) {
         down = null;
@@ -649,6 +724,7 @@
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (pinch || !e.isPrimary) return;
       if (scrub) { scrubTo(e); return; }
       if (!drag) return;
       const hit = findClip(picked), dx = e.clientX - drag.x;
@@ -658,6 +734,8 @@
       showClipBar();
       cancelAnimationFrame(drag.frame);
       drag.frame = requestAnimationFrame(drawAll);
+      // let him hear it against the beat while the finger is still moving it
+      if (playing && !(Date.now() - drag.heard < 220)) { drag.heard = Date.now(); retrack(); }
     });
     canvas.addEventListener('pointerup', (e) => {
       if (scrub) { endScrub(); return; }
@@ -683,18 +761,23 @@
     const wrap = $('scroller');
     if (!wrap.clientWidth) return;
     const total = span();
-    pps = Math.max(wrap.clientWidth / total, Math.min(18, 3600 / total));
+    pps = fitPps() * zoom;
     const w = Math.round(total * pps), height = RULER + LANE * (project.tracks.length + 1);
-    const canvas = $('timeline'), dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(15e6 / (w * height)));
-    canvas.width = w * dpr; canvas.height = height * dpr;
-    canvas.style.width = `${w}px`; canvas.style.height = `${height}px`;
+    $('lanes').style.width = `${w}px`;
+    const vw = Math.min(w, wrap.clientWidth), left = Math.max(0, Math.min(wrap.scrollLeft, w - vw));
+    const canvas = $('timeline'), dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(15e6 / (vw * height)));
+    canvas.width = vw * dpr; canvas.height = height * dpr;
+    canvas.style.width = `${vw}px`; canvas.style.height = `${height}px`;
+    canvas.style.marginLeft = `${left}px`;
     const g = canvas.getContext('2d');
     g.scale(dpr, dpr);
+    g.translate(-left, 0);
     g.fillStyle = 'rgba(7,8,12,.55)'; g.fillRect(0, 0, w, height);
     for (let i = 0; i <= project.tracks.length; i++) { g.fillStyle = i % 2 ? 'rgba(18,21,31,.45)' : 'rgba(10,12,18,.35)'; g.fillRect(0, RULER + i * LANE, w, LANE - 2); }
     g.fillStyle = '#171a22'; g.fillRect(0, 0, w, RULER);
     g.font = '10px system-ui'; g.textBaseline = 'middle';
-    for (let t = 0; t < total; t += 5) {
+    const step = [0.1, 0.25, 0.5, 1, 2, 5, 10].find((s) => s * pps >= 55) || 10;
+    for (let t = Math.floor(left / pps / step) * step; t < Math.min(total, (left + vw) / pps); t += step) {
       g.fillStyle = '#2b2b33'; g.fillRect(Math.round(t * pps), 0, 1, height);
       g.fillStyle = '#8a8a92'; g.fillText(fmt(t), t * pps + 4, RULER / 2);
     }
@@ -710,7 +793,7 @@
         const wave = g.createLinearGradient(0, top, 0, top + hh);
         wave.addColorStop(0, color); wave.addColorStop(0.5, '#ffffff'); wave.addColorStop(1, color);
         g.fillStyle = wave;
-        for (let x = x0; x < x1; x++) {
+        for (let x = Math.max(x0, Math.floor(left)); x < Math.min(x1, left + vw + 1); x++) {
           const t = x / pps - p.start;
           const from = Math.max(0, Math.floor((p.offset + t) * p.sr));
           const to = Math.min(p.data.length, Math.floor((p.offset + t + 1 / pps) * p.sr));
@@ -957,8 +1040,7 @@
   }
 
   function seekFromClick(e) {
-    const r = $('timeline').getBoundingClientRect();
-    seekTo((e.clientX - r.left) / pps);
+    seekTo((e.clientX - lanesLeft()) / pps);
   }
 
   function tick() {
@@ -967,7 +1049,7 @@
     $('time').textContent = fmt(pos);
     $('cursor').style.transform = `translateX(${pos * pps}px)`;
     const wrap = $('scroller'), x = pos * pps;
-    if (playing && (x > wrap.scrollLeft + wrap.clientWidth - 12 || x < wrap.scrollLeft)) wrap.scrollLeft = Math.max(0, x - 20);
+    if (playing && !drag && !pinch && (x > wrap.scrollLeft + wrap.clientWidth - 12 || x < wrap.scrollLeft)) wrap.scrollLeft = Math.max(0, x - 20);
     let level = 0;
     if (playing && analyser) {
       const d = new Float32Array(analyser.fftSize);
@@ -979,6 +1061,7 @@
     if ($('play').textContent !== label) $('play').textContent = label;
     $('seek').max = total;
     if (document.activeElement !== $('seek')) $('seek').value = pos;
+    if (loopRange && playing && !take && pos >= loopRange.b) { halt(); playhead = loopRange.a; play(); }
     if (take && !take.stopping && take.recTo !== null && pos >= take.recTo) stop();
     else if (!take && playing && pos >= songLength() + 0.5) { halt(); playhead = 0; }
     requestAnimationFrame(tick);
@@ -1288,14 +1371,16 @@
   $('undo').addEventListener('click', () => {
     if (take) return;
     if (!undoStack.length) { say('Nothing to undo yet.'); return; }
-    halt();
     const was = undoStack.pop();
+    const sameSong = playing && was.beat === beat && JSON.parse(was.tracks).every((t) => playing.graphs.has(t.id));
+    if (!sameSong) halt();
     project.tracks = JSON.parse(was.tracks);
     project.armed = was.armed;
     project.beatSource = was.beatSource; project.beatName = was.beatName;
     beat = was.beat; beatBlob = was.beatBlob;
     if (!project.tracks.some((t) => t.id === project.armed)) project.armed = project.tracks[0].id;
     render(); save();
+    retrack();
     say('Undone.');
   });
   $('exportMix').addEventListener('click', () => exporting(async () => {
@@ -1343,6 +1428,17 @@
     }
   });
   window.addEventListener('resize', drawAll);
+  $('zoomIn').addEventListener('click', () => setZoom(zoom * 1.8));
+  $('zoomOut').addEventListener('click', () => setZoom(zoom / 1.8));
+  $('zoomFit').addEventListener('click', () => setZoom(1));
+  $('loopClip').addEventListener('click', async () => {
+    if (loopRange) { setLoop(null); return; }
+    const hit = picked && findClip(picked);
+    if (!hit || take) return;
+    const a = Math.max(0, hit.c.start - 0.5);
+    setLoop({ a, b: a + Math.max(2, Math.min(8, hit.c.dur + 1)) });
+    halt(); playhead = a; await play();
+  });
   wireTimeline();
   for (const b of document.querySelectorAll('[data-step]')) b.addEventListener('click', () => seekTo((playing ? position() : playhead) + Number(b.dataset.step)));
   for (const b of document.querySelectorAll('[data-nudge]')) b.addEventListener('click', () => nudge(Number(b.dataset.nudge)));
