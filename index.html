@@ -120,17 +120,6 @@
         <div class="zoom" role="group" aria-label="Zoom the tracks">
           <button id="zoomOut">− Zoom out</button><button id="zoomFit">Fit</button><button id="zoomIn">＋ Zoom in</button>
         </div>
-        <div id="clipBar" hidden>
-          <span id="clipInfo"></span>
-          <div class="nudges">
-            <button data-nudge="-100">◀◀ 100</button>
-            <button data-nudge="-10">◀ 10</button>
-            <button data-nudge="10">10 ▶</button>
-            <button data-nudge="100">100 ▶▶</button>
-          </div>
-          <button id="loopClip" aria-pressed="false">🔁 Loop this part while I move it</button>
-          <button id="keepFix" class="gold">Use this fix on my next takes</button>
-        </div>
         <div class="arrange">
           <div id="heads">
             <div class="ruler-gap"></div>
@@ -144,6 +133,17 @@
           <div id="scroller">
             <div id="lanes"><canvas id="timeline" aria-label="Timeline. Tap to move the playhead."></canvas><div id="cursor"></div></div>
           </div>
+        </div>
+        <div id="clipBar" hidden>
+          <span id="clipInfo"></span>
+          <div class="nudges">
+            <button data-nudge="-100">◀◀ 100</button>
+            <button data-nudge="-10">◀ 10</button>
+            <button data-nudge="10">10 ▶</button>
+            <button data-nudge="100">100 ▶▶</button>
+          </div>
+          <button id="loopClip" aria-pressed="false">🔁 Loop this part while I move it</button>
+          <button id="keepFix" class="gold">Use this fix on my next takes</button>
         </div>
       </div>
       <div class="dock" role="group" aria-label="Transport">

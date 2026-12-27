@@ -1,5 +1,5 @@
 /* Offline support: network first, cached copy when there is no internet. */
-const CACHE = 'booth-v12';
+const CACHE = 'booth-v13';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'brand.js', 'beat.js', 'beat-ui.js', 'dsp.js', 'capture-worklet.js', 'manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
